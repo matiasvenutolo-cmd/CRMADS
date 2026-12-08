@@ -1,8 +1,11 @@
 import type { Metadata } from 'next'
+import { Suspense } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getObra } from '@/lib/data/obras'
-import { ETAPA, MUNICIPAL, codigoObra, etiquetaPresupuesto, velocidadLegible } from '@/lib/dominio'
+import { DOCUMENTOS_ETAPA, ETAPA, HITOS, MUNICIPAL, codigoObra, etiquetaPresupuesto, velocidadLegible, type Responsable } from '@/lib/dominio'
+import { calcularPlazos } from '@/lib/plazos'
+import { cn } from '@/lib/utils'
 import { dinero } from '@/lib/formato'
 import { diferenciaDias, fechaCorta, hoyISO } from '@/lib/fechas'
 import { PageHead, Codigo } from '@/components/comun/page-head'
@@ -13,7 +16,7 @@ import { Archivos } from '@/components/comun/archivos'
 import { ContactoRapido } from '@/components/comun/contacto-rapido'
 import { Recorrido } from '@/components/obra/recorrido'
 import { EtapaActual } from '@/components/obra/etapa-actual'
-import { PlanosEnviados } from '@/components/obra/planos-enviados'
+import { EtapaDetalle, TONO_RESPONSABLE } from '@/components/obra/etapa-detalle'
 import { Compras } from '@/components/obra/compras'
 import { FormaDePago } from '@/components/obra/forma-de-pago'
 
@@ -31,13 +34,10 @@ export default async function ObraPage({ params }: { params: Promise<{ id: strin
 
   const historial = o.historial.map((h) => ({ ...h, origen: h.obraId ? undefined : 'presupuesto' }))
   const etapaActual = o.resumen.actual?.orden ?? (o.estado === 'terminada' ? 99 : 1)
-  const planos = o.adjuntos.filter((a) => a.categoria === 'planos')
-  const actas = o.adjuntos.filter((a) => a.categoria === 'acta')
-  const sueltos = o.adjuntos.filter((a) => !a.categoria)
-  const etapaPlanos = o.etapas.find((e) => e.orden === ETAPA.planos)
-  const verPlanos = planos.length > 0 || !!o.planosEnviados || etapaActual >= ETAPA.planos
+  const sueltos = o.adjuntos.filter((a) => !a.etapaOrden)
   const verCompras = o.compras.length > 0 || etapaActual >= ETAPA.replanteo
-  const verActa = actas.length > 0 || etapaActual >= ETAPA.pruebas
+  const plazos = calcularPlazos(o.fechaInicio, o.hitos, hoy)
+  const pedidos = o.compras.filter((c) => c.numeroPedido)
   const desvio = o.fechaFin && o.fechaFinEstimada ? diferenciaDias(o.fechaFinEstimada, o.fechaFin) : null
   const municipal = o.municipal === 'si' ? (o.fechaMunicipal ? `Aprobada el ${fechaCorta(o.fechaMunicipal)}` : 'A cargo de ADS · en trámite') : o.municipal === 'no' ? MUNICIPAL.no : null
 
@@ -81,7 +81,27 @@ export default async function ObraPage({ params }: { params: Promise<{ id: strin
             {o.localidad && <span className="text-ink-3">, {o.localidad}</span>}
           </>
         }
+        descripcion={
+          (pedidos.length > 0 || o.montador) && (
+            <div className="mt-1 flex flex-wrap gap-2">
+              {pedidos.map((c) => (
+                <span key={c.id} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 py-1 text-[13px] text-ink-2">
+                  Pedido {c.proveedor} <span className="font-mono font-semibold text-ink">N° {c.numeroPedido}</span>
+                </span>
+              ))}
+              {o.montador && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 py-1 text-[13px] text-ink-2">
+                  Montador <span className="font-semibold text-ink">{o.montador}</span>
+                </span>
+              )}
+            </div>
+          )
+        }
       />
+
+      <Suspense>
+        <EtapaDetalle obraId={o.id} etapas={o.etapas} hitos={o.hitos} archivos={o.adjuntos} montador={o.montador} montadores={o.montadores} hoy={hoy} />
+      </Suspense>
 
       <EtapaActual obra={o} etapas={o.etapas} hoy={hoy} montadores={o.montadores} />
 
@@ -127,28 +147,6 @@ export default async function ObraPage({ params }: { params: Promise<{ id: strin
               <FormaDePago obraId={o.id} pagos={o.pagos} etapas={o.etapas} hoy={hoy} presupuestado={o.presupuesto ? { monto: o.presupuesto.monto, moneda: o.presupuesto.moneda } : null} />
             </Surface>
           </section>
-          {verPlanos && (
-            <section>
-              <h2 className="mb-3 font-serif text-[24px] text-ink">Planos de proyecto</h2>
-              <Surface className="p-4">
-                <dl className="mb-4 grid grid-cols-2 gap-3 text-[13.5px]">
-                  <div>
-                    <dt className="text-ink-3">Enviados al cliente</dt>
-                    <dd className="mt-0.5">
-                      <PlanosEnviados obraId={o.id} fecha={o.planosEnviados} hoy={hoy} />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink-3">Aprobados por el cliente</dt>
-                    <dd className={etapaPlanos?.fechaFin ? 'mt-0.5 font-medium text-ink' : 'mt-0.5 text-ink-3'}>
-                      {etapaPlanos?.fechaFin ? fechaCorta(etapaPlanos.fechaFin) : etapaPlanos?.estado === 'completa' ? 'Sí' : 'Pendiente'}
-                    </dd>
-                  </div>
-                </dl>
-                <Archivos destino={{ obraId: o.id }} archivos={planos} categoria="planos" textoSubir="Subir planos" />
-              </Surface>
-            </section>
-          )}
           {verCompras && (
             <section>
               <h2 className="mb-3 font-serif text-[24px] text-ink">Compras de materiales</h2>
@@ -157,16 +155,82 @@ export default async function ObraPage({ params }: { params: Promise<{ id: strin
               </Surface>
             </section>
           )}
-          {verActa && (
+          <section>
+            <h2 className="mb-1 font-serif text-[24px] text-ink">Carpeta de la obra</h2>
+            <p className="mb-3 text-[13.5px] text-ink-3">Tocá una etapa para ver o cargar sus fechas, comentarios y documentos.</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {o.etapas.map((e) => {
+                const n = o.adjuntos.filter((a) => a.etapaOrden === e.orden).length
+                const tipos = DOCUMENTOS_ETAPA[e.orden]?.length ?? 0
+                const conDoc = DOCUMENTOS_ETAPA[e.orden]?.filter((d) => o.adjuntos.some((a) => a.etapaOrden === e.orden && a.categoria === d.clave)).length ?? 0
+                const fechas = HITOS.filter((h) => h.etapa === e.orden)
+                const fechasOk = fechas.filter((h) => o.hitos[h.clave]).length
+                return (
+                  <Link
+                    key={e.id}
+                    href={`?etapa=${e.orden}`}
+                    scroll={false}
+                    className="group flex items-start gap-3 rounded-surface border border-line bg-surface p-3.5 shadow-surface transition-colors hover:border-ink/25"
+                  >
+                    <span
+                      className={cn(
+                        'flex size-8 shrink-0 items-center justify-center rounded-[8px] border font-mono text-[12px]',
+                        e.estado === 'completa' ? 'border-brand bg-brand text-white' : e.estado === 'en_curso' ? 'border-accent bg-accent text-white' : 'border-line-strong text-ink-3'
+                      )}
+                    >
+                      {String(e.orden).padStart(2, '0')}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[14px] font-medium leading-snug text-ink group-hover:text-accent">{e.nombre}</span>
+                      <span className="mt-0.5 block text-[12.5px] text-ink-3">
+                        {[n ? `${n} archivo${n > 1 ? 's' : ''} · ${conDoc}/${tipos} documentos` : 'Sin archivos', fechas.length > 0 && `${fechasOk}/${fechas.length} fechas`, e.notas && 'con comentario']
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </span>
+                  </Link>
+                )
+              })}
+            </div>
+          </section>
+          {plazos.cargadas > 0 && (
             <section>
-              <h2 className="mb-3 font-serif text-[24px] text-ink">Acta de entrega</h2>
+              <h2 className="mb-1 font-serif text-[24px] text-ink">Plazos y responsables</h2>
+              <p className="mb-3 text-[13.5px] text-ink-3">Días entre las fechas clave cargadas en cada etapa: de qué lado estuvo cada demora.</p>
               <Surface className="p-4">
-                <Archivos destino={{ obraId: o.id }} archivos={actas} categoria="acta" textoSubir="Subir acta firmada" />
+                <div className="mb-4 grid grid-cols-3 gap-2">
+                  {(Object.keys(plazos.totales) as Responsable[]).map((r) => (
+                    <div key={r} className="rounded-control border border-line px-3 py-2.5">
+                      <p className={cn('text-[12.5px] font-medium', TONO_RESPONSABLE[r])}>{r}</p>
+                      <p className="tabular font-serif text-[26px] leading-tight text-ink">
+                        {plazos.totales[r]} <span className="text-[14px] text-ink-3">días</span>
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                <ul className="divide-y divide-line text-[13.5px]">
+                  {plazos.tramos.map((t) => (
+                    <li key={t.hasta} className="flex items-center justify-between gap-3 py-2">
+                      <span className="min-w-0">
+                        <span className="text-ink">{t.nombre}</span>
+                        <span className={cn('ml-1.5 text-[12px] font-medium', TONO_RESPONSABLE[t.responsable])}>{t.responsable}</span>
+                        {t.desdeFecha && t.hastaFecha && (
+                          <span className="block text-[12px] text-ink-3">
+                            {fechaCorta(t.desdeFecha)} → {fechaCorta(t.hastaFecha)}
+                          </span>
+                        )}
+                      </span>
+                      <span className={cn('tabular shrink-0 text-right', t.dias == null ? 'text-ink-3' : t.enCurso ? 'font-medium text-warn' : 'font-medium text-ink')}>
+                        {t.dias == null ? 'Faltan fechas' : t.enCurso ? `${t.dias} días y corriendo` : `${t.dias} días`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </Surface>
             </section>
           )}
           <section>
-            <h2 className="mb-3 font-serif text-[24px] text-ink">Fotos y archivos</h2>
+            <h2 className="mb-3 font-serif text-[24px] text-ink">Otras fotos y archivos</h2>
             <Surface className="p-4">
               <Archivos destino={{ obraId: o.id }} archivos={sueltos} />
             </Surface>

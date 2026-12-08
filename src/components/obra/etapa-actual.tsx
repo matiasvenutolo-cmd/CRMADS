@@ -130,7 +130,7 @@ export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; eta
             >
               {esCivil ? (
                 <>
-                  <ClipboardCheck className="size-4" /> Verificar obra civil
+                  <ClipboardCheck className="size-4" /> Verificar condiciones
                 </>
               ) : (
                 <>
@@ -176,10 +176,10 @@ export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; eta
       <Panel
         abierto={modal === 'completar'}
         onCerrar={() => setModal(null)}
-        titulo={esCivil ? 'Verificar la obra civil' : `Completar «${actual?.nombre ?? ''}»`}
+        titulo={esCivil ? 'Verificar las condiciones de inicio' : `Completar «${actual?.nombre ?? ''}»`}
         descripcion={
           esCivil
-            ? 'Cada verificación queda registrada. Si está lista, la obra pasa a la entrega de materiales.'
+            ? 'Cada verificación queda registrada. Si está en condiciones, la etapa queda completa con esa fecha.'
             : siguiente
               ? `La obra pasa a la etapa ${siguiente.orden}: ${siguiente.nombre}.`
               : 'Es la última etapa: la obra queda terminada.'
@@ -201,9 +201,9 @@ export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; eta
       >
         <div className="flex flex-col gap-4">
           {esCivil && (
-            <Field label="¿Está lista la obra civil?">
+            <Field label="¿Está la obra en condiciones de empezar?">
               <Segmentado
-                etiqueta="¿Está lista la obra civil?"
+                etiqueta="¿Está la obra en condiciones de empezar?"
                 valor={civilOk}
                 onChange={setCivilOk}
                 opciones={[
@@ -217,7 +217,7 @@ export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; eta
           <Field
             label={actual ? FECHA_DE_ETAPA[actual.orden] ?? '¿Cuándo se completó?' : '¿Cuándo se completó?'}
             htmlFor="ce-fecha"
-            hint={actual?.orden === ETAPA.pruebas ? 'Acordate de subir el acta de entrega firmada, abajo en «Acta de entrega».' : undefined}
+            hint={actual?.orden === ETAPA.pruebas ? 'Acordate de subir el acta de entrega firmada en la carpeta de «Entrega final».' : undefined}
           >
             <Input id="ce-fecha" type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} className="w-48" />
           </Field>

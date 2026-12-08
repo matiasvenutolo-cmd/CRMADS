@@ -13,7 +13,7 @@ import { eliminarCompra, guardarCompra } from '@/lib/actions/compras'
 import { fechaCorta } from '@/lib/fechas'
 import type { Compra } from '@/lib/db/schema'
 
-const VACIA = { proveedor: '', detalle: '', compraPrevista: '', fechaCompra: '', finProduccion: '' }
+const VACIA = { proveedor: '', detalle: '', numeroPedido: '', compraPrevista: '', fechaCompra: '', finProduccion: '' }
 
 /** Estado de una compra en una línea: lo que Gerardo quiere ver de un vistazo. */
 export function estadoCompra(c: Pick<Compra, 'compraPrevista' | 'fechaCompra' | 'finProduccion'>, hoy: string) {
@@ -36,7 +36,7 @@ export function Compras({ obraId, compras, proveedores, hoy }: { obraId: string;
 
   function abrir(c: Compra | 'nueva') {
     setError(undefined)
-    setF(c === 'nueva' ? VACIA : { proveedor: c.proveedor, detalle: c.detalle ?? '', compraPrevista: c.compraPrevista ?? '', fechaCompra: c.fechaCompra ?? '', finProduccion: c.finProduccion ?? '' })
+    setF(c === 'nueva' ? VACIA : { proveedor: c.proveedor, detalle: c.detalle ?? '', numeroPedido: c.numeroPedido ?? '', compraPrevista: c.compraPrevista ?? '', fechaCompra: c.fechaCompra ?? '', finProduccion: c.finProduccion ?? '' })
     setEditando(c)
   }
 
@@ -72,7 +72,10 @@ export function Compras({ obraId, compras, proveedores, hoy }: { obraId: string;
             const e = estadoCompra(c, hoy)
             const contenido = (
               <>
-                <span className="block text-[14.5px] font-medium text-ink">{c.proveedor}</span>
+                <span className="flex flex-wrap items-baseline gap-x-2 text-[14.5px] font-medium text-ink">
+                  {c.proveedor}
+                  {c.numeroPedido && <span className="font-mono text-[12.5px] font-normal text-ink-2">Pedido N° {c.numeroPedido}</span>}
+                </span>
                 {c.detalle && <span className="block text-[13px] text-ink-2">{c.detalle}</span>}
                 <span className="mt-1.5 block">
                   <Aviso tono={e.tono}>{e.texto}</Aviso>
@@ -136,6 +139,9 @@ export function Compras({ obraId, compras, proveedores, hoy }: { obraId: string;
                 <option key={p} value={p} />
               ))}
             </datalist>
+          </Field>
+          <Field label="N° de pedido del proveedor" htmlFor="c-ped" hint="El que asigna Wittur, Beltek, etc. Se muestra arriba en la obra.">
+            <Input id="c-ped" value={f.numeroPedido} onChange={(e) => setF({ ...f, numeroPedido: e.target.value })} className="w-48 font-mono" />
           </Field>
           <Field label="Qué se le compra" htmlFor="c-det" hint="Opcional. Por ejemplo: máquina, guías, cabina, puertas.">
             <Input id="c-det" value={f.detalle} onChange={(e) => setF({ ...f, detalle: e.target.value })} />

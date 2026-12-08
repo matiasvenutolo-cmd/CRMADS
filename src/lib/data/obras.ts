@@ -1,7 +1,7 @@
 import 'server-only'
 import { and, asc, desc, eq, ilike, inArray, isNotNull, or, sql } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
-import { archivos, clientes, compras, pagos, etapas, eventos, obras, presupuestos, usuarios, type Etapa } from '@/lib/db/schema'
+import { archivos, clientes, compras, pagos, etapas, eventos, obraHitos, obras, presupuestos, usuarios, type Etapa } from '@/lib/db/schema'
 import { hoyISO } from '@/lib/fechas'
 
 export type FiltroObras = 'en_curso' | 'terminadas' | 'todas'
@@ -65,7 +65,7 @@ export async function getObra(id: string) {
   const o = await db.query.obras.findFirst({ where: eq(obras.id, id) })
   if (!o) return null
   const delPresupuesto = o.presupuestoId ? eq(eventos.presupuestoId, o.presupuestoId) : undefined
-  const [cliente, listaEtapas, historial, adjuntos, presupuesto, listaCompras, proveedores, listaPagos, montadores] = await Promise.all([
+  const [cliente, listaEtapas, historial, adjuntos, presupuesto, listaCompras, proveedores, listaPagos, montadores, listaHitos] = await Promise.all([
     db.query.clientes.findFirst({ where: eq(clientes.id, o.clienteId) }),
     db.select().from(etapas).where(eq(etapas.obraId, id)).orderBy(asc(etapas.orden)),
     db
@@ -84,6 +84,7 @@ export async function getObra(id: string) {
     db.selectDistinct({ proveedor: compras.proveedor }).from(compras).orderBy(asc(compras.proveedor)),
     db.select().from(pagos).where(eq(pagos.obraId, id)).orderBy(asc(pagos.createdAt)),
     db.selectDistinct({ montador: obras.montador }).from(obras).where(isNotNull(obras.montador)).orderBy(asc(obras.montador)),
+    db.select({ clave: obraHitos.clave, fecha: obraHitos.fecha }).from(obraHitos).where(eq(obraHitos.obraId, id)),
   ])
-  return { ...o, cliente: cliente!, etapas: listaEtapas, resumen: resumirEtapas(listaEtapas), historial, adjuntos, presupuesto: presupuesto ?? null, compras: listaCompras, proveedores: proveedores.map((p) => p.proveedor), pagos: listaPagos, montadores: montadores.map((m) => m.montador!) }
+  return { ...o, cliente: cliente!, etapas: listaEtapas, resumen: resumirEtapas(listaEtapas), historial, adjuntos, presupuesto: presupuesto ?? null, compras: listaCompras, proveedores: proveedores.map((p) => p.proveedor), pagos: listaPagos, montadores: montadores.map((m) => m.montador!), hitos: Object.fromEntries(listaHitos.map((h) => [h.clave, h.fecha])) as Record<string, string> }
 }

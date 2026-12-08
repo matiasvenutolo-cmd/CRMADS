@@ -1,6 +1,7 @@
 'use client'
 
 import { useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Check, CalendarPlus } from 'lucide-react'
 import { fijarFechaPrevista } from '@/lib/actions/obras'
@@ -9,7 +10,7 @@ import type { Etapa } from '@/lib/db/schema'
 import { cn } from '@/lib/utils'
 import { usePuedeEditar } from '@/components/shell/permisos'
 
-/** El hueco: una parada por etapa. Las fechas previstas se editan tocando la parada. */
+/** El hueco: una parada por etapa. Tocando el nombre se abre la carpeta de la etapa; tocando la fecha, la prevista. */
 export function Recorrido({ obraId, etapas, hoy }: { obraId: string; etapas: Etapa[]; hoy: string }) {
   return (
     <ol className="relative">
@@ -42,7 +43,13 @@ function Parada({ obraId, etapa: e, hoy }: { obraId: string; etapa: Etapa; hoy: 
         {hecha ? <Check className="size-4" strokeWidth={2.5} /> : String(e.orden).padStart(2, '0')}
       </span>
       <div className="min-w-0 flex-1 pt-[3px]">
-        <p className={cn('text-[14.5px] leading-snug', actual ? 'font-semibold text-ink' : hecha ? 'text-ink-2' : 'text-ink-2')}>{e.nombre}</p>
+        <Link
+          href={`?etapa=${e.orden}`}
+          scroll={false}
+          className={cn('block text-[14.5px] leading-snug decoration-line-strong underline-offset-[3px] hover:text-accent hover:underline', actual ? 'font-semibold text-ink' : 'text-ink-2')}
+        >
+          {e.nombre}
+        </Link>
         <div className="mt-0.5 text-[12.5px]">
           {hecha ? (
             <span className="text-ink-3">Completa {e.fechaFin ? `el ${fechaCorta(e.fechaFin)}` : ''}</span>

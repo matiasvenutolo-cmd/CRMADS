@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, boolean, timestamp, date, numeric, index, uniqueIndex, jsonb } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, text, integer, boolean, timestamp, date, numeric, index, uniqueIndex, jsonb, primaryKey } from 'drizzle-orm/pg-core'
 
 export const usuarios = pgTable('usuarios', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -112,8 +112,23 @@ export const etapas = pgTable(
     fechaPrevista: date('fecha_prevista'),
     fechaInicio: date('fecha_inicio'),
     fechaFin: date('fecha_fin'),
+    notas: text('notas'),
   },
   (t) => [uniqueIndex('etapas_obra_orden_uq').on(t.obraId, t.orden)]
+)
+
+/** Fechas clave de cada obra (ver HITOS): de ellas sale de qué lado estuvo cada demora. */
+export const obraHitos = pgTable(
+  'obra_hitos',
+  {
+    obraId: uuid('obra_id')
+      .notNull()
+      .references(() => obras.id, { onDelete: 'cascade' }),
+    clave: text('clave').notNull(),
+    fecha: date('fecha').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.obraId, t.clave] })]
 )
 
 // Versiones anteriores de un presupuesto. El presupuesto guarda siempre la vigente;
@@ -153,6 +168,8 @@ export const compras = pgTable(
       .references(() => obras.id, { onDelete: 'cascade' }),
     proveedor: text('proveedor').notNull(),
     detalle: text('detalle'),
+    // N° de pedido que asigna el proveedor (Wittur, Beltek): se usa para todo reclamo.
+    numeroPedido: text('numero_pedido'),
     compraPrevista: date('compra_prevista'),
     fechaCompra: date('fecha_compra'),
     // Previsión de fin de producción que da el proveedor.
@@ -205,7 +222,9 @@ export const archivos = pgTable(
     presupuestoId: uuid('presupuesto_id').references(() => presupuestos.id, { onDelete: 'cascade' }),
     obraId: uuid('obra_id').references(() => obras.id, { onDelete: 'cascade' }),
     nombre: text('nombre').notNull(),
-    // 'planos' | 'acta' | null (fotos y archivos sueltos)
+    // Carpeta de la obra: etapa (1 a 9) y tipo de documento (ver DOCUMENTOS_ETAPA).
+    // Sin etapa = fotos y archivos sueltos.
+    etapaOrden: integer('etapa_orden'),
     categoria: text('categoria'),
     pathname: text('pathname').notNull(),
     thumbPathname: text('thumb_pathname'),

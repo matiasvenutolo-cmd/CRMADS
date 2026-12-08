@@ -33,7 +33,7 @@ function seguro(nombre: string) {
   return nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(-80)
 }
 
-export function Archivos({ destino, archivos, compacto, categoria, textoSubir }: { destino: { presupuestoId?: string; obraId?: string }; archivos: Archivo[]; compacto?: boolean; categoria?: string; textoSubir?: string }) {
+export function Archivos({ destino, archivos, compacto, carpeta, textoSubir }: { destino: { presupuestoId?: string; obraId?: string }; archivos: Archivo[]; compacto?: boolean; carpeta?: { etapa: number; documento?: string }; textoSubir?: string }) {
   const router = useRouter()
   const toast = useToast()
   const input = useRef<HTMLInputElement>(null)
@@ -43,7 +43,7 @@ export function Archivos({ destino, archivos, compacto, categoria, textoSubir }:
   const [, start] = useTransition()
   const puedeEditar = usePuedeEditar()
 
-  const carpeta = destino.obraId ? `obras/${destino.obraId}` : `presupuestos/${destino.presupuestoId}`
+  const prefijo = destino.obraId ? `obras/${destino.obraId}` : `presupuestos/${destino.presupuestoId}`
   const fotos = archivos.filter((a) => a.contentType.startsWith('image/'))
   const docs = archivos.filter((a) => !a.contentType.startsWith('image/'))
 
@@ -60,15 +60,15 @@ export function Archivos({ destino, archivos, compacto, categoria, textoSubir }:
           const [grande, mini] = await Promise.all([redimensionar(f, MAX_LADO, 0.85), redimensionar(f, MAX_MINI, 0.75)])
           const base = seguro(f.name.replace(/\.[^.]+$/, ''))
           const cuerpo = grande ?? f
-          const principal = await upload(`${carpeta}/${base}.jpg`, cuerpo, { access: 'private', handleUploadUrl: '/api/archivos/subir', contentType: grande ? 'image/jpeg' : f.type })
-          const chica = mini ? await upload(`${carpeta}/mini-${base}.jpg`, mini, { access: 'private', handleUploadUrl: '/api/archivos/subir', contentType: 'image/jpeg' }) : null
+          const principal = await upload(`${prefijo}/${base}.jpg`, cuerpo, { access: 'private', handleUploadUrl: '/api/archivos/subir', contentType: grande ? 'image/jpeg' : f.type })
+          const chica = mini ? await upload(`${prefijo}/mini-${base}.jpg`, mini, { access: 'private', handleUploadUrl: '/api/archivos/subir', contentType: 'image/jpeg' }) : null
           subidos.push({ nombre: f.name, pathname: principal.pathname, thumbPathname: chica?.pathname ?? null, contentType: grande ? 'image/jpeg' : f.type, tamano: cuerpo.size })
         } else {
-          const r = await upload(`${carpeta}/${seguro(f.name)}`, f, { access: 'private', handleUploadUrl: '/api/archivos/subir', contentType: f.type || 'application/octet-stream' })
+          const r = await upload(`${prefijo}/${seguro(f.name)}`, f, { access: 'private', handleUploadUrl: '/api/archivos/subir', contentType: f.type || 'application/octet-stream' })
           subidos.push({ nombre: f.name, pathname: r.pathname, contentType: f.type || 'application/octet-stream', tamano: f.size })
         }
       }
-      const r = await registrarArchivos(destino, subidos, categoria)
+      const r = await registrarArchivos(destino, subidos, carpeta)
       registrados = true
       if (!r.ok) throw new Error(r.error)
       toast(subidos.length > 1 ? `${subidos.length} archivos subidos` : 'Archivo subido')
@@ -77,7 +77,7 @@ export function Archivos({ destino, archivos, compacto, categoria, textoSubir }:
       toast((e as Error).message.includes('content type') ? 'Ese tipo de archivo no está permitido' : 'No se pudo subir el archivo', 'error')
       // Los que sí llegaron a subirse antes del error quedan registrados igual.
       if (subidos.length && !registrados) {
-        await registrarArchivos(destino, subidos, categoria)
+        await registrarArchivos(destino, subidos, carpeta)
         router.refresh()
       }
     } finally {
@@ -176,7 +176,7 @@ export function Archivos({ destino, archivos, compacto, categoria, textoSubir }:
             <span className="md:hidden">{textoSubir ?? 'Subir archivo'}</span>
             <span className="hidden md:inline">{textoSubir ? `${textoSubir} o arrastrarlos` : 'Subir o arrastrar archivos'}</span>
           </button>
-          <button type="button" hidden={!!categoria} onClick={() => camara.current?.click()} aria-label="Sacar foto" className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-control border border-dashed border-line-strong text-ink-2 hover:bg-subtle md:hidden">
+          <button type="button" hidden={!!carpeta && !['fotos_problemas', 'remitos'].includes(carpeta.documento ?? '')} onClick={() => camara.current?.click()} aria-label="Sacar foto" className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-control border border-dashed border-line-strong text-ink-2 hover:bg-subtle md:hidden">
             <Camera className="size-[18px]" />
           </button>
         </div>

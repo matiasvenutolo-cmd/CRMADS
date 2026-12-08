@@ -3,9 +3,9 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { db } from '@/lib/db/client'
-import { clientes, etapas, obras } from '@/lib/db/schema'
+import { clientes, etapas, obraHitos, obras } from '@/lib/db/schema'
 import { requerirEdicion } from '@/lib/session'
-import { ETAPA, ETAPAS_OBRA, MUNICIPAL, TIPOS_CONTACTO, type TipoContacto } from '@/lib/dominio'
+import { ETAPA, ETAPAS_OBRA, HITOS, MUNICIPAL, TIPOS_CONTACTO, type TipoContacto } from '@/lib/dominio'
 import { fechaCorta, hoyISO } from '@/lib/fechas'
 import { enteroOpcional, fechaOpcional, registrarEvento, textoLimpio, type Resultado } from './comun'
 
@@ -188,28 +188,102 @@ export async function fijarEtapaActual(obraId: string, orden: number): Promise<R
   return { ok: true }
 }
 
-/** Obra civil: cada verificación queda registrada; si está ok, se completa la etapa. */
+/** Condiciones de inicio de obra: cada verificación queda registrada; si está ok, se completa la etapa. */
 export async function verificarObraCivil(obraId: string, fecha: string, ok: boolean, nota: string): Promise<Resultado<{ terminada: boolean }>> {
   const u = await requerirEdicion()
   const f = fechaOpcional(fecha) ?? hoyISO()
   const etapa = await db.query.etapas.findFirst({ where: and(eq(etapas.obraId, obraId), eq(etapas.orden, ETAPA.civil)) })
-  if (!etapa || etapa.estado !== 'en_curso') return { ok: false, error: 'La obra no está en la etapa de obra civil.' }
+  if (!etapa || etapa.estado !== 'en_curso') return { ok: false, error: 'La obra no está en la etapa de condiciones de inicio.' }
   const extra = textoLimpio(nota)
-  await registrarEvento(db, { obraId, tipo: 'verificacion', texto: `Obra civil verificada el ${fechaCorta(f)}: ${ok ? 'está lista' : 'todavía no está lista'}${extra ? `. ${extra}` : ''}`, usuarioId: u.id })
-  if (ok) return completarEtapa(obraId, etapa.id, f, '')
+  await registrarEvento(db, { obraId, tipo: 'verificacion', texto: `Condiciones de inicio verificadas el ${fechaCorta(f)}: ${ok ? 'la obra está en condiciones' : 'todavía no está en condiciones'}${extra ? `. ${extra}` : ''}`, usuarioId: u.id })
+  if (ok) {
+    // La fecha en que el cliente dejó la obra en condiciones es una fecha clave (plazos y responsables).
+    await db
+      .insert(obraHitos)
+      .values({ obraId, clave: 'condiciones_obra', fecha: f })
+      .onConflictDoUpdate({ target: [obraHitos.obraId, obraHitos.clave], set: { fecha: f, updatedAt: new Date() } })
+    return completarEtapa(obraId, etapa.id, f, '')
+  }
   await db.update(obras).set({ updatedAt: new Date() }).where(eq(obras.id, obraId))
   revalidatePath('/', 'layout')
   return { ok: true, data: { terminada: false } }
 }
 
-export async function fijarPlanosEnviados(obraId: string, fecha: string | null): Promise<Resultado> {
+export type EtapaInput = {
+  estado: 'pendiente' | 'en_curso' | 'completa'
+  fechaInicio?: string
+  fechaFin?: string
+  notas?: string
+  hitos?: Record<string, string>
+}
+
+/**
+ * Carpeta de cada etapa: estado, fechas reales, comentario y fechas clave.
+ * Se puede editar cualquier etapa, en cualquier orden (pedido de Fabricio, dic 2026).
+ * Después se ordena el resto: la primera etapa no completa queda «en curso».
+ */
+export async function guardarEtapa(obraId: string, orden: number, input: EtapaInput): Promise<Resultado> {
   const u = await requerirEdicion()
-  const f = fechaOpcional(fecha)
-  if (f && f > hoyISO()) return { ok: false, error: 'La fecha no puede ser futura.' }
-  await db.update(obras).set({ planosEnviados: f, updatedAt: new Date() }).where(eq(obras.id, obraId))
-  await registrarEvento(db, { obraId, tipo: 'sistema', texto: f ? `Planos enviados al cliente el ${fechaCorta(f)}` : 'Sin fecha de envío de planos', usuarioId: u.id })
+  const lista = await db.select().from(etapas).where(eq(etapas.obraId, obraId)).orderBy(asc(etapas.orden))
+  const etapa = lista.find((e) => e.orden === orden)
+  if (!etapa) return { ok: false, error: 'No existe la etapa.' }
+  if (!['pendiente', 'en_curso', 'completa'].includes(input.estado)) return { ok: false, error: 'Estado no válido.' }
+  const hoy = hoyISO()
+  const inicio = fechaOpcional(input.fechaInicio)
+  const fin = input.estado === 'completa' ? fechaOpcional(input.fechaFin) ?? hoy : null
+  if (fin && fin > hoy) return { ok: false, error: 'La fecha de fin no puede ser futura.' }
+  if (inicio && fin && inicio > fin) return { ok: false, error: 'El inicio no puede ser posterior al fin.' }
+  const validas = HITOS.filter((h) => h.etapa === orden)
+  const hitos = validas.map((h) => ({ ...h, fecha: fechaOpcional(input.hitos?.[h.clave]) }))
+  if (hitos.some((h) => h.fecha && h.fecha > hoy)) return { ok: false, error: 'Las fechas clave no pueden ser futuras.' }
+  const notas = textoLimpio(input.notas)
+
+  await db.transaction(async (tx) => {
+    await tx.update(etapas).set({ estado: input.estado, fechaInicio: inicio, fechaFin: fin, notas }).where(eq(etapas.id, etapa.id))
+    for (const h of hitos) {
+      if (h.fecha) {
+        await tx
+          .insert(obraHitos)
+          .values({ obraId, clave: h.clave, fecha: h.fecha })
+          .onConflictDoUpdate({ target: [obraHitos.obraId, obraHitos.clave], set: { fecha: h.fecha, updatedAt: new Date() } })
+      } else {
+        await tx.delete(obraHitos).where(and(eq(obraHitos.obraId, obraId), eq(obraHitos.clave, h.clave)))
+      }
+    }
+    const nuevos = lista.map((e) => (e.id === etapa.id ? { ...e, estado: input.estado, fechaFin: fin } : e))
+    await normalizar(tx, obraId, nuevos, input.estado === 'en_curso' ? orden : null)
+
+    const cambios = [
+      etapa.estado !== input.estado && (input.estado === 'completa' ? `completa el ${fechaCorta(fin)}` : input.estado === 'en_curso' ? 'en curso' : 'pendiente'),
+      etapa.estado === input.estado && input.estado === 'completa' && etapa.fechaFin !== fin && `fin corregido al ${fechaCorta(fin)}`,
+      etapa.fechaInicio !== inicio && (inicio ? `inicio el ${fechaCorta(inicio)}` : 'sin fecha de inicio'),
+      (etapa.notas ?? null) !== notas && (notas ? `comentario: ${notas}` : 'sin comentario'),
+      ...hitos.map((h) => h.fecha && `${h.nombre.toLowerCase()} el ${fechaCorta(h.fecha)}`),
+    ].filter(Boolean)
+    await registrarEvento(tx, { obraId, tipo: 'etapa', texto: `${etapa.nombre}: ${cambios.join(' · ') || 'sin cambios'}`, usuarioId: u.id })
+  })
   revalidatePath('/', 'layout')
   return { ok: true }
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+/** Deja una sola etapa en curso (la elegida o la primera no completa) y el estado de la obra al día. */
+async function normalizar(tx: Tx, obraId: string, lista: { id: string; orden: number; estado: string; fechaFin: string | null }[], elegida: number | null) {
+  const actual = elegida ?? lista.find((e) => e.estado !== 'completa')?.orden ?? null
+  for (const e of lista) {
+    if (e.orden === actual) {
+      if (e.estado !== 'en_curso') await tx.update(etapas).set({ estado: 'en_curso', fechaFin: null }).where(eq(etapas.id, e.id))
+    } else if (e.estado === 'en_curso') {
+      await tx.update(etapas).set({ estado: e.fechaFin ? 'completa' : 'pendiente' }).where(eq(etapas.id, e.id))
+    }
+  }
+  if (actual == null) {
+    const fin = lista.map((e) => e.fechaFin).filter(Boolean).sort().at(-1) ?? hoyISO()
+    await tx.update(obras).set({ estado: 'terminada', fechaFin: fin, updatedAt: new Date() }).where(eq(obras.id, obraId))
+  } else {
+    await tx.update(obras).set({ estado: 'en_curso', fechaFin: null, updatedAt: new Date() }).where(eq(obras.id, obraId))
+  }
 }
 
 /** Montaje: fecha de inicio (la de la etapa) y montador a cargo. */

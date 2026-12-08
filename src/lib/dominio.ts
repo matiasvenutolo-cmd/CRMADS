@@ -1,11 +1,11 @@
-// Etapas validadas con Gerardo (nov 2026). Cada obra guarda su propia copia por orden;
-// varias etapas piden datos propios al pasar a la siguiente (ver ETAPA).
+// Etapas validadas con Gerardo (nov 2026) y ajustadas con Fabricio (dic 2026). Cada obra
+// guarda su propia copia por orden; los nombres se actualizan por migración.
 export const ETAPAS_OBRA = [
-  'Forma de pago',
+  'Contrato y pagos',
   'Replanteo',
   'Planos de proyecto',
   'Compras y fabricación',
-  'Obra civil',
+  'Condiciones de inicio de obra',
   'Entrega de materiales en obra',
   'Montaje',
   'Pruebas y puesta en marcha',
@@ -28,8 +28,71 @@ export const FECHA_DE_ETAPA: Record<number, string> = {
   9: 'Fecha de entrega final',
 }
 
-export const CATEGORIAS_ARCHIVO = { planos: 'Planos de proyecto', acta: 'Acta de entrega firmada' } as const
-export type CategoriaArchivo = keyof typeof CATEGORIAS_ARCHIVO
+// ── La carpeta de la obra ──────────────────────────────────────────
+// Lo que Fabricio guarda hoy en la carpeta física, etapa por etapa.
+
+/** Documentos que lleva cada etapa (clave → nombre). */
+export const DOCUMENTOS_ETAPA: Record<number, { clave: string; nombre: string }[]> = {
+  1: [
+    { clave: 'presupuesto_firmado', nombre: 'Presupuesto firmado por el cliente' },
+    { clave: 'facturas', nombre: 'Facturas' },
+    { clave: 'recibos', nombre: 'Recibos' },
+    { clave: 'acuerdos', nombre: 'Acuerdos y otros' },
+  ],
+  2: [{ clave: 'replanteo', nombre: 'Replanteo' }],
+  3: [
+    { clave: 'planos_ads', nombre: 'Planos ADS enviados al cliente' },
+    { clave: 'aprobacion_cliente', nombre: 'Aprobación del cliente' },
+  ],
+  4: [
+    { clave: 'mail_compra', nombre: 'Mail de compra' },
+    { clave: 'aprobacion_proveedor', nombre: 'Aprobación de planos al proveedor' },
+    { clave: 'pedido', nombre: 'Pedido (detalle de materiales)' },
+  ],
+  5: [{ clave: 'mensajes_cliente', nombre: 'Mensajes con el cliente' }],
+  6: [{ clave: 'remitos', nombre: 'Remitos' }],
+  7: [
+    { clave: 'planos_montaje', nombre: 'Planos definitivos del montaje' },
+    { clave: 'fotos_problemas', nombre: 'Fotos de problemas en obra' },
+  ],
+  8: [{ clave: 'inspeccion', nombre: 'Inspección del equipo' }],
+  9: [{ clave: 'acta_entrega', nombre: 'Acta de entrega' }],
+}
+
+/** Etapas con documentación delicada: se sube sólo con autorización. */
+export const ETAPAS_SENSIBLES = [ETAPA.pago]
+
+export function nombreDocumento(etapa: number | null | undefined, clave: string | null | undefined) {
+  if (!etapa || !clave) return null
+  return DOCUMENTOS_ETAPA[etapa]?.find((d) => d.clave === clave)?.nombre ?? null
+}
+
+export type Responsable = 'ADS' | 'Cliente' | 'Proveedor'
+
+/** Fechas clave de la obra: con ellas se ve de qué lado estuvo cada demora. */
+export const HITOS: { clave: string; etapa: number; nombre: string; responsable: Responsable }[] = [
+  { clave: 'replanteo', etapa: 2, nombre: 'Replanteo realizado', responsable: 'ADS' },
+  { clave: 'planos_enviados', etapa: 3, nombre: 'Planos enviados al cliente', responsable: 'ADS' },
+  { clave: 'planos_aprobados', etapa: 3, nombre: 'Aprobación del cliente', responsable: 'Cliente' },
+  { clave: 'mail_compra', etapa: 4, nombre: 'Mail de compra al proveedor', responsable: 'ADS' },
+  { clave: 'aprobacion_proveedor', etapa: 4, nombre: 'Aprobación de planos al proveedor', responsable: 'ADS' },
+  { clave: 'condiciones_obra', etapa: 5, nombre: 'Obra en condiciones de inicio', responsable: 'Cliente' },
+  { clave: 'materiales_entregados', etapa: 6, nombre: 'Materiales entregados en obra', responsable: 'Proveedor' },
+]
+
+/**
+ * Tramos entre fechas clave y quién es responsable de cada uno.
+ * Responde la pregunta de Fabricio: ¿el retraso fue nuestro, del cliente o del proveedor?
+ */
+export const TRAMOS: { desde: string; hasta: string; nombre: string; responsable: Responsable; soloSiPositivo?: boolean }[] = [
+  { desde: 'inicio', hasta: 'replanteo', nombre: 'Replantear', responsable: 'ADS' },
+  { desde: 'replanteo', hasta: 'planos_enviados', nombre: 'Hacer y enviar los planos', responsable: 'ADS' },
+  { desde: 'planos_enviados', hasta: 'planos_aprobados', nombre: 'El cliente aprueba los planos', responsable: 'Cliente' },
+  { desde: 'planos_aprobados', hasta: 'mail_compra', nombre: 'Comprar el kit', responsable: 'ADS' },
+  { desde: 'mail_compra', hasta: 'aprobacion_proveedor', nombre: 'Aprobar los planos al proveedor', responsable: 'ADS' },
+  { desde: 'aprobacion_proveedor', hasta: 'materiales_entregados', nombre: 'El proveedor entrega los materiales', responsable: 'Proveedor' },
+  { desde: 'materiales_entregados', hasta: 'condiciones_obra', nombre: 'Esperar las condiciones de obra', responsable: 'Cliente', soloSiPositivo: true },
+]
 
 export const MEDIOS_PAGO = ['Transferencia', 'Efectivo', 'Cheque', 'Canje', 'Otro'] as const
 
