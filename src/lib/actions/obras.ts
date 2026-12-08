@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { db } from '@/lib/db/client'
 import { clientes, etapas, obraHitos, obras } from '@/lib/db/schema'
 import { requerirEdicion } from '@/lib/session'
-import { ETAPA, ETAPAS_OBRA, HITOS, MUNICIPAL, TIPOS_CONTACTO, type TipoContacto } from '@/lib/dominio'
+import { ETAPA, ETAPAS_OBRA, HITO_DE_CIERRE, HITOS, MUNICIPAL, TIPOS_CONTACTO, type TipoContacto } from '@/lib/dominio'
 import { fechaCorta, hoyISO } from '@/lib/fechas'
 import { enteroOpcional, fechaOpcional, registrarEvento, textoLimpio, type Resultado } from './comun'
 
@@ -106,6 +106,8 @@ export async function completarEtapa(obraId: string, etapaId: string, fecha: str
 
   await db.transaction(async (tx) => {
     await tx.update(etapas).set({ estado: 'completa', fechaFin: f }).where(eq(etapas.id, etapa.id))
+    const cierre = HITO_DE_CIERRE[etapa.orden]
+    if (cierre) await tx.insert(obraHitos).values({ obraId, clave: cierre, fecha: f }).onConflictDoNothing()
     if (siguiente) {
       await tx.update(etapas).set({ estado: 'en_curso', fechaInicio: f }).where(eq(etapas.id, siguiente.id))
     } else {
@@ -234,7 +236,7 @@ export async function guardarEtapa(obraId: string, orden: number, input: EtapaIn
   if (fin && fin > hoy) return { ok: false, error: 'La fecha de fin no puede ser futura.' }
   if (inicio && fin && inicio > fin) return { ok: false, error: 'El inicio no puede ser posterior al fin.' }
   const validas = HITOS.filter((h) => h.etapa === orden)
-  const hitos = validas.map((h) => ({ ...h, fecha: fechaOpcional(input.hitos?.[h.clave]) }))
+  const hitos = validas.map((h) => ({ ...h, fecha: fechaOpcional(input.hitos?.[h.clave]) ?? (fin && HITO_DE_CIERRE[orden] === h.clave ? fin : null) }))
   if (hitos.some((h) => h.fecha && h.fecha > hoy)) return { ok: false, error: 'Las fechas clave no pueden ser futuras.' }
   const notas = textoLimpio(input.notas)
 

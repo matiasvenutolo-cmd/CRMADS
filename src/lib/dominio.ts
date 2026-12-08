@@ -60,6 +60,9 @@ export const DOCUMENTOS_ETAPA: Record<number, { clave: string; nombre: string }[
 }
 
 /** Etapas con documentación delicada: se sube sólo con autorización. */
+/** Fecha clave que coincide con el cierre de la etapa: al completarla se completa sola si estaba vacía. */
+export const HITO_DE_CIERRE: Record<number, string> = { 2: 'replanteo', 3: 'planos_aprobados', 5: 'condiciones_obra', 6: 'materiales_entregados' }
+
 export const ETAPAS_SENSIBLES = [ETAPA.pago]
 
 export function nombreDocumento(etapa: number | null | undefined, clave: string | null | undefined) {

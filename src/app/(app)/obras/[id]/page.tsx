@@ -36,7 +36,7 @@ export default async function ObraPage({ params }: { params: Promise<{ id: strin
   const etapaActual = o.resumen.actual?.orden ?? (o.estado === 'terminada' ? 99 : 1)
   const sueltos = o.adjuntos.filter((a) => !a.etapaOrden)
   const verCompras = o.compras.length > 0 || etapaActual >= ETAPA.replanteo
-  const plazos = calcularPlazos(o.fechaInicio, o.hitos, hoy)
+  const plazos = calcularPlazos(o.fechaInicio, o.hitos, hoy, o.etapas.filter((e) => e.estado === 'completa').map((e) => e.orden))
   const pedidos = o.compras.filter((c) => c.numeroPedido)
   const desvio = o.fechaFin && o.fechaFinEstimada ? diferenciaDias(o.fechaFinEstimada, o.fechaFin) : null
   const municipal = o.municipal === 'si' ? (o.fechaMunicipal ? `Aprobada el ${fechaCorta(o.fechaMunicipal)}` : 'A cargo de ADS · en trámite') : o.municipal === 'no' ? MUNICIPAL.no : null
@@ -220,8 +220,8 @@ export default async function ObraPage({ params }: { params: Promise<{ id: strin
                           </span>
                         )}
                       </span>
-                      <span className={cn('tabular shrink-0 text-right', t.dias == null ? 'text-ink-3' : t.enCurso ? 'font-medium text-warn' : 'font-medium text-ink')}>
-                        {t.dias == null ? 'Faltan fechas' : t.enCurso ? `${t.dias} días y corriendo` : `${t.dias} días`}
+                      <span className={cn('tabular shrink-0 text-right', t.dias == null ? 'text-ink-3' : t.revisar ? 'font-medium text-bad' : t.enCurso ? 'font-medium text-warn' : 'font-medium text-ink')}>
+                        {t.dias == null ? 'Faltan fechas' : t.revisar ? 'Revisar fechas' : t.enCurso ? `${t.dias} días y corriendo` : `${t.dias} días`}
                       </span>
                     </li>
                   ))}
