@@ -170,6 +170,8 @@ export const compras = pgTable(
     detalle: text('detalle'),
     // N° de pedido que asigna el proveedor (Wittur, Beltek): se usa para todo reclamo.
     numeroPedido: text('numero_pedido'),
+    // Fecha en que el proveedor entrega los materiales en obra (la que él confirma): arranque y coordinación del montaje.
+    entregaPrevista: date('entrega_prevista'),
     compraPrevista: date('compra_prevista'),
     fechaCompra: date('fecha_compra'),
     // Previsión de fin de producción que da el proveedor.

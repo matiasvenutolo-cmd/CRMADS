@@ -1,0 +1,1 @@
+ALTER TABLE "compras" ADD COLUMN "entrega_prevista" date;

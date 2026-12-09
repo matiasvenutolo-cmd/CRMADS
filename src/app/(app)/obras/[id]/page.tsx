@@ -37,7 +37,8 @@ export default async function ObraPage({ params }: { params: Promise<{ id: strin
   const sueltos = o.adjuntos.filter((a) => !a.etapaOrden)
   const verCompras = o.compras.length > 0 || etapaActual >= ETAPA.replanteo
   const plazos = calcularPlazos(o.fechaInicio, o.hitos, hoy, o.etapas.filter((e) => e.estado === 'completa').map((e) => e.orden))
-  const pedidos = o.compras.filter((c) => c.numeroPedido)
+  const pedidos = o.compras.filter((c) => c.numeroPedido || c.entregaPrevista)
+  const entregados = o.hitos.materiales_entregados
   const desvio = o.fechaFin && o.fechaFinEstimada ? diferenciaDias(o.fechaFinEstimada, o.fechaFin) : null
   const municipal = o.municipal === 'si' ? (o.fechaMunicipal ? `Aprobada el ${fechaCorta(o.fechaMunicipal)}` : 'A cargo de ADS · en trámite') : o.municipal === 'no' ? MUNICIPAL.no : null
 
@@ -82,13 +83,29 @@ export default async function ObraPage({ params }: { params: Promise<{ id: strin
           </>
         }
         descripcion={
-          (pedidos.length > 0 || o.montador) && (
+          (pedidos.length > 0 || o.montador || entregados) && (
             <div className="mt-1 flex flex-wrap gap-2">
               {pedidos.map((c) => (
                 <span key={c.id} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 py-1 text-[13px] text-ink-2">
-                  Pedido {c.proveedor} <span className="font-mono font-semibold text-ink">N° {c.numeroPedido}</span>
+                  {c.numeroPedido ? (
+                    <>
+                      Pedido {c.proveedor} <span className="font-mono font-semibold text-ink">N° {c.numeroPedido}</span>
+                    </>
+                  ) : (
+                    c.proveedor
+                  )}
+                  {c.entregaPrevista && !entregados && (
+                    <>
+                      <span aria-hidden className="text-ink-3">·</span> entrega en obra <span className="font-semibold text-ink">{fechaCorta(c.entregaPrevista)}</span>
+                    </>
+                  )}
                 </span>
               ))}
+              {entregados && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 py-1 text-[13px] text-ink-2">
+                  Materiales entregados <span className="font-semibold text-ink">{fechaCorta(entregados)}</span>
+                </span>
+              )}
               {o.montador && (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 py-1 text-[13px] text-ink-2">
                   Montador <span className="font-semibold text-ink">{o.montador}</span>

@@ -13,7 +13,7 @@ import { eliminarCompra, guardarCompra } from '@/lib/actions/compras'
 import { fechaCorta } from '@/lib/fechas'
 import type { Compra } from '@/lib/db/schema'
 
-const VACIA = { proveedor: '', detalle: '', numeroPedido: '', compraPrevista: '', fechaCompra: '', finProduccion: '' }
+const VACIA = { proveedor: '', detalle: '', numeroPedido: '', compraPrevista: '', fechaCompra: '', finProduccion: '', entregaPrevista: '' }
 
 /** Estado de una compra en una línea: lo que Gerardo quiere ver de un vistazo. */
 export function estadoCompra(c: Pick<Compra, 'compraPrevista' | 'fechaCompra' | 'finProduccion'>, hoy: string) {
@@ -36,7 +36,7 @@ export function Compras({ obraId, compras, proveedores, hoy }: { obraId: string;
 
   function abrir(c: Compra | 'nueva') {
     setError(undefined)
-    setF(c === 'nueva' ? VACIA : { proveedor: c.proveedor, detalle: c.detalle ?? '', numeroPedido: c.numeroPedido ?? '', compraPrevista: c.compraPrevista ?? '', fechaCompra: c.fechaCompra ?? '', finProduccion: c.finProduccion ?? '' })
+    setF(c === 'nueva' ? VACIA : { proveedor: c.proveedor, detalle: c.detalle ?? '', numeroPedido: c.numeroPedido ?? '', compraPrevista: c.compraPrevista ?? '', fechaCompra: c.fechaCompra ?? '', finProduccion: c.finProduccion ?? '', entregaPrevista: c.entregaPrevista ?? '' })
     setEditando(c)
   }
 
@@ -77,8 +77,9 @@ export function Compras({ obraId, compras, proveedores, hoy }: { obraId: string;
                   {c.numeroPedido && <span className="font-mono text-[12.5px] font-normal text-ink-2">Pedido N° {c.numeroPedido}</span>}
                 </span>
                 {c.detalle && <span className="block text-[13px] text-ink-2">{c.detalle}</span>}
-                <span className="mt-1.5 block">
+                <span className="mt-1.5 flex flex-wrap gap-1.5">
                   <Aviso tono={e.tono}>{e.texto}</Aviso>
+                  {c.entregaPrevista && <Aviso tono="accent">Entrega en obra: {fechaCorta(c.entregaPrevista)}</Aviso>}
                 </span>
               </>
             )
@@ -154,9 +155,14 @@ export function Compras({ obraId, compras, proveedores, hoy }: { obraId: string;
               <Input id="c-real" type="date" value={f.fechaCompra} max={hoy} onChange={(e) => setF({ ...f, fechaCompra: e.target.value })} />
             </Field>
           </div>
-          <Field label="Fin de producción previsto" htmlFor="c-fin" hint="La fecha que da el proveedor.">
-            <Input id="c-fin" type="date" value={f.finProduccion} onChange={(e) => setF({ ...f, finProduccion: e.target.value })} className="w-48" />
-          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Fin de producción previsto" htmlFor="c-fin" hint="La fecha que da el proveedor.">
+              <Input id="c-fin" type="date" value={f.finProduccion} onChange={(e) => setF({ ...f, finProduccion: e.target.value })} />
+            </Field>
+            <Field label="Entrega de materiales en obra" htmlFor="c-ent" hint="La que confirma el proveedor. Se ve arriba de la obra.">
+              <Input id="c-ent" type="date" value={f.entregaPrevista} onChange={(e) => setF({ ...f, entregaPrevista: e.target.value })} />
+            </Field>
+          </div>
           <button type="submit" hidden />
         </form>
       </Panel>
