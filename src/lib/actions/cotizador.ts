@@ -47,6 +47,17 @@ export async function guardarCotizacion(presupuestoId: string, datos: Cotizacion
     .values({ presupuestoId, datos: limpio, usuarioId: u.id })
     .onConflictDoUpdate({ target: cotizaciones.presupuestoId, set: { datos: limpio, usuarioId: u.id, updatedAt: new Date() } })
   if (!existente) await registrarEvento(db, { presupuestoId, tipo: 'sistema', texto: 'Cotización armada en el cotizador online', usuarioId: u.id })
+  // Si el presupuesto todavía no tiene monto, toma el de la cotización (así suma en el tablero).
+  // Si ya tenía uno, se cambia sólo con «Usar … en el presupuesto».
+  const p = await db.query.presupuestos.findFirst({ where: eq(presupuestos.id, presupuestoId), columns: { monto: true } })
+  if (p && p.monto == null) {
+    const total = calcular(limpio).total
+    const moneda = limpio.moneda ?? 'USD'
+    if (total > 0) {
+      await db.update(presupuestos).set({ monto: total, moneda, updatedAt: new Date() }).where(eq(presupuestos.id, presupuestoId))
+      await registrarEvento(db, { presupuestoId, tipo: 'sistema', texto: `Monto tomado del cotizador: ${dinero(total, moneda)}`, usuarioId: u.id })
+    }
+  }
   revalidatePath(`/presupuestos/${presupuestoId}`)
   return { ok: true }
 }
@@ -61,6 +72,7 @@ export async function usarPrecioCotizado(presupuestoId: string, datos: Cotizacio
   const moneda = limpio.moneda ?? 'USD'
   const p = await db.query.presupuestos.findFirst({ where: eq(presupuestos.id, presupuestoId), columns: { monto: true, moneda: true } })
   if (!p) return { ok: false, error: 'No existe el presupuesto.' }
+  if (p.monto === total && p.moneda === moneda) return { ok: true } // ya lo tomó al guardar
   await db.update(presupuestos).set({ monto: total, moneda, updatedAt: new Date() }).where(eq(presupuestos.id, presupuestoId))
   await registrarEvento(db, { presupuestoId, tipo: 'sistema', texto: `Monto tomado del cotizador: ${p.monto != null ? `${dinero(p.monto, p.moneda)} → ` : ''}${dinero(total, moneda)}`, usuarioId: u.id })
   revalidatePath('/', 'layout')
