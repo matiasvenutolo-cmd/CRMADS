@@ -9,8 +9,14 @@ const GRIS = '#5C6875'
 const TINTA = '#23272B'
 const LINEA = '#D8E0E7'
 
+// El interlineado va en cada bloque del cuerpo y NO en la página: react-pdf 4.3 lo vuelve a multiplicar por el
+// tamaño de letra en cada página para los textos con «render» (el número de página) y desde la página 11 falla.
+// Va siempre junto con el tamaño de letra: si falta, la librería lo calcula sobre 18 pt.
+const INTERLINEADO = 1.45
+const CUERPO = { fontSize: 9.4, lineHeight: INTERLINEADO }
+
 const s = StyleSheet.create({
-  pagina: { paddingTop: 118, paddingBottom: 140, paddingHorizontal: 54, fontFamily: 'Helvetica', fontSize: 9.4, color: TINTA, lineHeight: 1.45 },
+  pagina: { paddingTop: 118, paddingBottom: 140, paddingHorizontal: 54, fontFamily: 'Helvetica', fontSize: 9.4, color: TINTA },
   // Encabezado y pie: las mismas imágenes que usan los Word de ADS.
   header: { position: 'absolute', top: 22, left: 54, right: 54 },
   membrete: { width: 487, height: 79.6 },
@@ -18,25 +24,25 @@ const s = StyleSheet.create({
   footer: { position: 'absolute', top: 716, left: 54, right: 54 },
   pieLinea: { flexDirection: 'row', justifyContent: 'space-between', fontSize: 7.5, color: GRIS, marginBottom: 4 },
   pieImagen: { position: 'absolute', top: 732, left: 77.5, width: 440, height: 101.2 },
-  web: { marginTop: 4, marginBottom: 6, color: GRIS },
+  web: { ...CUERPO, marginTop: 4, marginBottom: 6, color: GRIS },
   webLink: { fontFamily: 'Helvetica-Bold', color: AZUL, textDecoration: 'none' },
-  arriba: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
+  arriba: { ...CUERPO, flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
   fecha: { color: GRIS },
   numeroCaja: { alignItems: 'flex-end' },
   numeroLabel: { fontSize: 7.5, color: GRIS, letterSpacing: 1, textTransform: 'uppercase' },
   numero: { fontFamily: 'Helvetica-Bold', fontSize: 15, color: AZUL, marginTop: 2 },
   senores: { color: GRIS },
   cliente: { fontFamily: 'Helvetica-Bold', fontSize: 11.5, marginTop: 1 },
-  referencia: { marginTop: 14, marginBottom: 12, paddingLeft: 9, borderLeftWidth: 2.5, borderLeftColor: NARANJA },
-  titulo: { fontFamily: 'Helvetica-Bold', fontSize: 9.6, color: AZUL, letterSpacing: 0.6, textTransform: 'uppercase', marginTop: 12, marginBottom: 4 },
-  parrafo: { marginBottom: 5, textAlign: 'justify' },
+  referencia: { ...CUERPO, marginTop: 14, marginBottom: 12, paddingLeft: 9, borderLeftWidth: 2.5, borderLeftColor: NARANJA },
+  titulo: { lineHeight: INTERLINEADO, fontFamily: 'Helvetica-Bold', fontSize: 9.6, color: AZUL, letterSpacing: 0.6, textTransform: 'uppercase', marginTop: 12, marginBottom: 4 },
+  parrafo: { ...CUERPO, marginBottom: 5, textAlign: 'justify' },
   negrita: { fontFamily: 'Helvetica-Bold' },
-  fila: { flexDirection: 'row', borderBottomWidth: 0.6, borderBottomColor: LINEA, paddingVertical: 3.2 },
+  fila: { ...CUERPO, flexDirection: 'row', borderBottomWidth: 0.6, borderBottomColor: LINEA, paddingVertical: 3.2 },
   filaK: { width: '40%', fontFamily: 'Helvetica-Bold', fontSize: 8, color: GRIS, textTransform: 'uppercase', paddingRight: 8 },
   filaV: { width: '60%' },
-  precio: { backgroundColor: '#E6EEF8', borderLeftWidth: 3, borderLeftColor: AZUL, padding: 9, marginBottom: 6 },
+  precio: { ...CUERPO, backgroundColor: '#E6EEF8', borderLeftWidth: 3, borderLeftColor: AZUL, padding: 9, marginBottom: 6 },
   precioMonto: { fontFamily: 'Helvetica-Bold', fontSize: 14, color: AZUL, marginBottom: 3 },
-  dato: { flexDirection: 'row', marginTop: 5 },
+  dato: { ...CUERPO, flexDirection: 'row', marginTop: 5 },
   datoK: { fontFamily: 'Helvetica-Bold', color: AZUL, width: 130, fontSize: 8.6, textTransform: 'uppercase' },
   datoV: { flex: 1 },
 })
