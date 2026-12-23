@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/panel'
-import { Field, Input } from '@/components/ui/field'
+import { Field, Input, Select } from '@/components/ui/field'
 import { useToast } from '@/components/ui/toast'
 import { Aviso } from '@/components/ui/estado'
 import { usePuedeEditar } from '@/components/shell/permisos'
@@ -13,7 +13,7 @@ import { eliminarCompra, guardarCompra } from '@/lib/actions/compras'
 import { fechaCorta } from '@/lib/fechas'
 import type { Compra } from '@/lib/db/schema'
 
-const VACIA = { proveedor: '', detalle: '', numeroPedido: '', compraPrevista: '', fechaCompra: '', finProduccion: '', entregaPrevista: '' }
+const VACIA = { equipo: '', proveedor: '', detalle: '', numeroPedido: '', compraPrevista: '', fechaCompra: '', finProduccion: '', entregaPrevista: '' }
 
 /** Estado de una compra en una línea: lo que Gerardo quiere ver de un vistazo. */
 export function estadoCompra(c: Pick<Compra, 'compraPrevista' | 'fechaCompra' | 'finProduccion'>, hoy: string) {
@@ -25,7 +25,7 @@ export function estadoCompra(c: Pick<Compra, 'compraPrevista' | 'fechaCompra' | 
   return { texto: `Comprado el ${fechaCorta(c.fechaCompra)}`, tono: 'ok' as const }
 }
 
-export function Compras({ obraId, compras, proveedores, hoy }: { obraId: string; compras: Compra[]; proveedores: string[]; hoy: string }) {
+export function Compras({ obraId, compras, proveedores, hoy, nEquipos = 1 }: { obraId: string; compras: Compra[]; proveedores: string[]; hoy: string; nEquipos?: number }) {
   const router = useRouter()
   const toast = useToast()
   const puedeEditar = usePuedeEditar()
@@ -36,7 +36,7 @@ export function Compras({ obraId, compras, proveedores, hoy }: { obraId: string;
 
   function abrir(c: Compra | 'nueva') {
     setError(undefined)
-    setF(c === 'nueva' ? VACIA : { proveedor: c.proveedor, detalle: c.detalle ?? '', numeroPedido: c.numeroPedido ?? '', compraPrevista: c.compraPrevista ?? '', fechaCompra: c.fechaCompra ?? '', finProduccion: c.finProduccion ?? '', entregaPrevista: c.entregaPrevista ?? '' })
+    setF(c === 'nueva' ? VACIA : { equipo: c.equipo ? String(c.equipo) : '', proveedor: c.proveedor, detalle: c.detalle ?? '', numeroPedido: c.numeroPedido ?? '', compraPrevista: c.compraPrevista ?? '', fechaCompra: c.fechaCompra ?? '', finProduccion: c.finProduccion ?? '', entregaPrevista: c.entregaPrevista ?? '' })
     setEditando(c)
   }
 
@@ -73,6 +73,7 @@ export function Compras({ obraId, compras, proveedores, hoy }: { obraId: string;
             const contenido = (
               <>
                 <span className="flex flex-wrap items-baseline gap-x-2 text-[14.5px] font-medium text-ink">
+                  {nEquipos > 1 && <span className="text-[12.5px] font-semibold text-accent">{c.equipo ? `Ascensor ${c.equipo}` : 'Toda la obra'}</span>}
                   {c.proveedor}
                   {c.numeroPedido && <span className="font-mono text-[12.5px] font-normal text-ink-2">Pedido N° {c.numeroPedido}</span>}
                 </span>
@@ -141,6 +142,18 @@ export function Compras({ obraId, compras, proveedores, hoy }: { obraId: string;
               ))}
             </datalist>
           </Field>
+          {nEquipos > 1 && (
+            <Field label="Ascensor" htmlFor="c-eq" hint="Cada ascensor puede tener su pedido y su fecha de entrega.">
+              <Select id="c-eq" value={f.equipo} onChange={(e) => setF({ ...f, equipo: e.target.value })} className="w-48">
+                <option value="">Toda la obra</option>
+                {Array.from({ length: nEquipos }, (_, i) => (
+                  <option key={i} value={i + 1}>
+                    Ascensor {i + 1}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           <Field label="N° de pedido del proveedor" htmlFor="c-ped" hint="El que asigna Wittur, Beltek, etc. Se muestra arriba en la obra.">
             <Input id="c-ped" value={f.numeroPedido} onChange={(e) => setF({ ...f, numeroPedido: e.target.value })} className="w-48 font-mono" />
           </Field>

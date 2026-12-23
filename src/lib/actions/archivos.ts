@@ -11,7 +11,7 @@ import { registrarEvento, type Resultado } from './comun'
 
 export type ArchivoSubido = { nombre: string; pathname: string; thumbPathname?: string | null; contentType: string; tamano: number }
 
-export async function registrarArchivos(destino: { presupuestoId?: string; obraId?: string }, lista: ArchivoSubido[], carpeta?: { etapa: number; documento?: string }): Promise<Resultado> {
+export async function registrarArchivos(destino: { presupuestoId?: string; obraId?: string }, lista: ArchivoSubido[], carpeta?: { etapa: number; documento?: string; equipo?: number }): Promise<Resultado> {
   const u = await requerirEdicion()
   const etapa = carpeta && destino.obraId && DOCUMENTOS_ETAPA[carpeta.etapa] ? carpeta.etapa : null
   const categoria = etapa && carpeta?.documento && DOCUMENTOS_ETAPA[etapa].some((d) => d.clave === carpeta.documento) ? carpeta.documento : null
@@ -25,6 +25,7 @@ export async function registrarArchivos(destino: { presupuestoId?: string; obraI
         nombre: a.nombre.slice(0, 200),
         etapaOrden: etapa,
         categoria,
+        equipo: etapa && carpeta?.equipo && carpeta.equipo >= 1 ? carpeta.equipo : null,
         pathname: a.pathname,
         thumbPathname: a.thumbPathname ?? null,
         contentType: a.contentType,
@@ -43,7 +44,7 @@ export async function registrarArchivos(destino: { presupuestoId?: string; obraI
     const fotos = lista.filter((a) => a.contentType.startsWith('image/')).length
     const docs = lista.length - fotos
     const partes = [fotos && `${fotos} foto${fotos > 1 ? 's' : ''}`, docs && `${docs} archivo${docs > 1 ? 's' : ''}`].filter(Boolean)
-    const donde = etapa ? ` a ${ETAPAS_OBRA[etapa - 1]}${categoria ? ` (${nombreDocumento(etapa, categoria)})` : ''}` : ''
+    const donde = etapa ? ` a ${ETAPAS_OBRA[etapa - 1]}${carpeta?.equipo ? ` (Asc ${carpeta.equipo})` : ''}${categoria ? ` (${nombreDocumento(etapa, categoria)})` : ''}` : ''
     await registrarEvento(tx, { ...destino, tipo: 'archivo', texto: `Se subieron ${partes.join(' y ')}${donde}: ${lista.map((a) => a.nombre).join(', ')}`, usuarioId: u.id })
   })
   revalidatePath('/', 'layout')

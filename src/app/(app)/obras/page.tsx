@@ -76,11 +76,16 @@ export default async function ObrasPage({ searchParams }: { searchParams: Promis
                       <span className="min-w-0">
                         <span className="block truncate text-[14px] text-ink">{terminada ? 'Obra terminada' : actual?.nombre}</span>
                         <IndicadorEtapas etapas={o.etapas} atrasada={atrasada} className="mt-1.5" />
+                        {!terminada && new Set(o.resumen.equipos.map((r) => r.actual?.orden ?? 10)).size > 1 && (
+                          <span className="mt-1 block truncate text-[12px] text-ink-3">
+                            {o.resumen.equipos.map((r) => `Asc ${r.equipo}: ${r.actual ? String(r.actual.orden).padStart(2, '0') : 'entregado'}`).join(' · ')}
+                          </span>
+                        )}
                       </span>
                     </span>
                     <span className="flex flex-wrap items-center gap-2 md:justify-end">
                       {terminada ? (
-                        <span className="text-[13px] text-ink-3">{completas} etapas completas</span>
+                        <span className="text-[13px] text-ink-3">{o.fechaFin ? `Entregada el ${fechaCorta(o.fechaFin)}` : `${completas} etapas completas`}</span>
                       ) : atrasada ? (
                         <Aviso>Atrasada desde el {fechaCorta(actual!.fechaPrevista)}</Aviso>
                       ) : actual?.fechaPrevista ? (

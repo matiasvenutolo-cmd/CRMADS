@@ -13,6 +13,7 @@ import { usePuedeEditar } from '@/components/shell/permisos'
 import { fijarMontaje, guardarEtapa, type EtapaInput } from '@/lib/actions/obras'
 import { DOCUMENTOS_ETAPA, ETAPA, ETAPAS_SENSIBLES, HITOS, type Responsable } from '@/lib/dominio'
 import type { Archivo, Etapa } from '@/lib/db/schema'
+import { archivoDeEquipo, esComun } from '@/lib/equipos'
 
 const ESTADOS = [
   { valor: 'pendiente' as const, label: 'Pendiente' },
@@ -38,6 +39,8 @@ type Props = {
   montador: string | null
   montadores: string[]
   hoy: string
+  equipo: number
+  nEquipos: number
 }
 
 export function EtapaDetalle(props: Props) {
@@ -48,7 +51,7 @@ export function EtapaDetalle(props: Props) {
   return etapa ? <Carpeta key={etapa.id} etapa={etapa} {...props} /> : null
 }
 
-function Carpeta({ etapa, obraId, etapas, hitos, archivos, montador, montadores, hoy }: Props & { etapa: Etapa }) {
+function Carpeta({ etapa, obraId, etapas, hitos, archivos, montador, montadores, hoy, equipo, nEquipos }: Props & { etapa: Etapa }) {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
@@ -74,10 +77,10 @@ function Carpeta({ etapa, obraId, etapas, hitos, archivos, montador, montadores,
   function guardar() {
     setError(undefined)
     start(async () => {
-      const r = await guardarEtapa(obraId, etapa.orden, f)
+      const r = await guardarEtapa(obraId, etapa.orden, f, equipo)
       if (!r.ok) return setError(r.error)
       if (etapa.orden === ETAPA.montaje && nombreMontador.trim() !== (montador ?? '')) {
-        const m = await fijarMontaje(obraId, { inicio: f.fechaInicio, montador: nombreMontador })
+        const m = await fijarMontaje(obraId, { inicio: f.fechaInicio, montador: nombreMontador, equipo })
         if (!m.ok) return setError(m.error)
       }
       toast(`${etapa.nombre}: guardado`)
@@ -87,7 +90,9 @@ function Carpeta({ etapa, obraId, etapas, hitos, archivos, montador, montadores,
   }
 
   const docs = DOCUMENTOS_ETAPA[etapa.orden] ?? []
-  const propios = archivos.filter((a) => a.etapaOrden === etapa.orden)
+  const propios = archivos.filter((a) => archivoDeEquipo(a, etapa.orden, equipo))
+  const propia = nEquipos > 1 && !esComun(etapa.orden)
+  const final = etapa.orden === ETAPA.final
   const sinTipo = propios.filter((a) => !docs.some((d) => d.clave === a.categoria))
   const hitosEtapa = HITOS.filter((h) => h.etapa === etapa.orden)
 
@@ -96,8 +101,8 @@ function Carpeta({ etapa, obraId, etapas, hitos, archivos, montador, montadores,
       abierto
       onCerrar={cerrar}
       variante="hoja"
-      titulo={etapa.nombre}
-      descripcion={`Etapa ${etapa.orden} de ${etapas.length}`}
+      titulo={propia ? `${etapa.nombre} · Ascensor ${equipo}` : etapa.nombre}
+      descripcion={`Etapa ${etapa.orden} de ${etapas.length}${nEquipos > 1 ? (propia ? ` · sólo del Ascensor ${equipo}` : ' · común a todos los ascensores') : ''}`}
       pie={
         puedeEditar ? (
           <>
@@ -115,18 +120,13 @@ function Carpeta({ etapa, obraId, etapas, hitos, archivos, montador, montadores,
       <div className="flex flex-col gap-7">
         <fieldset disabled={!puedeEditar} className="flex min-w-0 flex-col gap-4">
           <Field label="Estado">
-            <Segmentado etiqueta="Estado de la etapa" valor={f.estado} onChange={(estado) => setF({ ...f, estado, fechaFin: estado === 'completa' ? f.fechaFin || hoy : f.fechaFin })} opciones={ESTADOS} className="w-full" />
+            <Segmentado etiqueta="Estado de la etapa" valor={f.estado} onChange={(estado) => setF({ ...f, estado, fechaFin: estado === 'completa' && final ? f.fechaFin || hoy : f.fechaFin })} opciones={ESTADOS} className="w-full" />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Inicio" htmlFor="ed-ini">
-              <Input id="ed-ini" type="date" value={f.fechaInicio} onChange={(e) => setF({ ...f, fechaInicio: e.target.value })} />
+          {final && f.estado === 'completa' && (
+            <Field label={propia ? `Fecha de entrega del Ascensor ${equipo}` : 'Fecha de entrega final'} htmlFor="ed-fin" hint="Es la fecha de terminación de la obra.">
+              <Input id="ed-fin" type="date" value={f.fechaFin} max={hoy} onChange={(e) => setF({ ...f, fechaFin: e.target.value })} className="w-48" />
             </Field>
-            {f.estado === 'completa' && (
-              <Field label="Completa el" htmlFor="ed-fin">
-                <Input id="ed-fin" type="date" value={f.fechaFin} max={hoy} onChange={(e) => setF({ ...f, fechaFin: e.target.value })} />
-              </Field>
-            )}
-          </div>
+          )}
 
           {etapa.orden === ETAPA.montaje && (
             <Field label="Montador" htmlFor="ed-mont">
@@ -179,13 +179,13 @@ function Carpeta({ etapa, obraId, etapas, hitos, archivos, montador, montadores,
           {docs.map((d) => (
             <div key={d.clave}>
               <p className="mb-2 text-[13.5px] font-medium text-ink-2">{d.nombre}</p>
-              <Archivos destino={{ obraId }} archivos={propios.filter((a) => a.categoria === d.clave)} carpeta={{ etapa: etapa.orden, documento: d.clave }} compacto />
+              <Archivos destino={{ obraId }} archivos={propios.filter((a) => a.categoria === d.clave)} carpeta={{ etapa: etapa.orden, documento: d.clave, equipo: propia ? equipo : undefined }} compacto />
             </div>
           ))}
           {sinTipo.length > 0 && (
             <div>
               <p className="mb-2 text-[13.5px] font-medium text-ink-2">Otros</p>
-              <Archivos destino={{ obraId }} archivos={sinTipo} carpeta={{ etapa: etapa.orden }} compacto />
+              <Archivos destino={{ obraId }} archivos={sinTipo} carpeta={{ etapa: etapa.orden, equipo: propia ? equipo : undefined }} compacto />
             </div>
           )}
         </div>

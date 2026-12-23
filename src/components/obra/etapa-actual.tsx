@@ -17,7 +17,7 @@ import { ETAPA, FECHA_DE_ETAPA } from '@/lib/dominio'
 import { diferenciaDias, fechaCorta, relativo } from '@/lib/fechas'
 import type { Etapa, Obra } from '@/lib/db/schema'
 
-export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; etapas: Etapa[]; hoy: string; montadores: string[] }) {
+export function EtapaActual({ obra, etapas, hoy, montadores, equipo = 1, nEquipos = 1 }: { obra: Obra; etapas: Etapa[]; hoy: string; montadores: string[]; equipo?: number; nEquipos?: number }) {
   const router = useRouter()
   const toast = useToast()
   const [pendiente, start] = useTransition()
@@ -32,7 +32,10 @@ export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; eta
   const total = etapas.length
   const actual = etapas.find((e) => e.estado === 'en_curso')
   const siguiente = actual ? etapas.find((e) => e.orden === actual.orden + 1) : undefined
-  const terminada = obra.estado === 'terminada'
+  // Con varios ascensores, este puede estar entregado aunque la obra siga.
+  const terminada = !actual
+  const varios = nEquipos > 1
+  const fechaTerminado = etapas.at(-1)?.fechaFin ?? obra.fechaFin
   const atrasada = !!actual?.fechaPrevista && actual.fechaPrevista < hoy
   const puedeEditar = usePuedeEditar()
 
@@ -42,18 +45,18 @@ export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; eta
   function completar() {
     if (!actual) return
     start(async () => {
-      const r = esCivil ? await verificarObraCivil(obra.id, fecha, civilOk === 'si', nota) : await completarEtapa(obra.id, actual.id, fecha, nota)
+      const r = esCivil ? await verificarObraCivil(obra.id, fecha, civilOk === 'si', nota, equipo) : await completarEtapa(obra.id, actual.id, fecha, nota)
       if (!r.ok) return toast(r.error, 'error')
       setModal(null)
       setNota('')
-      toast(esCivil && civilOk === 'no' ? 'Verificación registrada' : r.data?.terminada ? '¡Obra terminada!' : `Etapa ${actual.orden} completa`)
+      toast(esCivil && civilOk === 'no' ? 'Verificación registrada' : r.data?.terminada ? '¡Obra terminada!' : !siguiente && varios ? `Ascensor ${equipo} entregado` : `Etapa ${actual.orden} completa`)
       router.refresh()
     })
   }
 
   function guardarMontaje() {
     start(async () => {
-      const r = await fijarMontaje(obra.id, { inicio: inicioMontaje, montador })
+      const r = await fijarMontaje(obra.id, { inicio: inicioMontaje, montador, equipo })
       if (!r.ok) return toast(r.error, 'error')
       setModal(null)
       toast('Datos del montaje guardados')
@@ -64,7 +67,7 @@ export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; eta
   function volver() {
     if (!confirm('¿Volver a la etapa anterior? Se deshace el último avance.')) return
     start(async () => {
-      const r = await volverEtapa(obra.id)
+      const r = await volverEtapa(obra.id, equipo)
       if (!r.ok) return toast(r.error, 'error')
       toast('Se volvió a la etapa anterior')
       router.refresh()
@@ -80,11 +83,14 @@ export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; eta
             {!terminada && <span className="mt-2 text-[22px] text-white/35 md:text-[26px]">/{String(total).padStart(2, '0')}</span>}
           </div>
           <div className="min-w-0 pb-1.5">
-            <p className="kicker kicker-claro">{terminada ? 'Obra terminada' : 'Etapa actual'}</p>
+            <p className="kicker kicker-claro">
+              {varios && `Ascensor ${equipo} · `}
+              {terminada ? (varios ? 'Entregado' : 'Obra terminada') : 'Etapa actual'}
+            </p>
             <p className="mt-1.5 font-serif text-[30px] leading-[1.05] md:text-[38px]">{terminada ? 'Equipo puesto en marcha' : actual?.nombre}</p>
             <p className="mt-2 text-[13.5px] text-white/55">
               {terminada
-                ? `Terminada el ${fechaCorta(obra.fechaFin)}`
+                ? fechaTerminado ? `${varios ? 'Entregado' : 'Terminada'} el ${fechaCorta(fechaTerminado)}` : varios ? 'Ascensor entregado' : 'Obra terminada'
                 : [
                     actual?.fechaInicio && `En curso desde el ${fechaCorta(actual.fechaInicio)}`,
                     actual?.fechaPrevista && (atrasada ? null : `prevista ${relativo(actual.fechaPrevista)}`),
@@ -134,7 +140,7 @@ export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; eta
                 </>
               ) : (
                 <>
-                  {siguiente ? 'Completar etapa' : 'Completar y terminar obra'}
+                  {siguiente ? 'Completar etapa' : varios ? 'Completar y entregar' : 'Completar y terminar obra'}
                   <ArrowRight className="size-4" />
                 </>
               )}
@@ -182,7 +188,9 @@ export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; eta
             ? 'Cada verificación queda registrada. Si está en condiciones, la etapa queda completa con esa fecha.'
             : siguiente
               ? `La obra pasa a la etapa ${siguiente.orden}: ${siguiente.nombre}.`
-              : 'Es la última etapa: la obra queda terminada.'
+              : varios
+                ? `Es la última etapa del Ascensor ${equipo}. La obra queda terminada cuando se entregan todos.`
+                : 'Es la última etapa: la obra queda terminada.'
         }
         pie={
           <>
@@ -192,7 +200,7 @@ export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; eta
             <Button variante="accent" onClick={completar} cargando={pendiente}>
               {esCivil ? 'Guardar verificación' : siguiente ? 'Completar etapa' : (
                 <>
-                  <PartyPopper className="size-4" /> Terminar obra
+                  <PartyPopper className="size-4" /> {varios ? `Entregar Ascensor ${equipo}` : 'Terminar obra'}
                 </>
               )}
             </Button>
@@ -231,7 +239,11 @@ export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; eta
         abierto={modal === 'cambiar'}
         onCerrar={() => setModal(null)}
         titulo="Cambiar etapa actual"
-        descripcion="Para ubicar la obra en la etapa en la que realmente está. Las anteriores quedan completas y las siguientes, pendientes."
+        descripcion={
+          varios
+            ? `Para ubicar el Ascensor ${equipo} en la etapa en la que realmente está. Las anteriores quedan completas y las siguientes, pendientes. Si elegís una etapa común (1 a 3), vuelven todos los ascensores.`
+            : 'Para ubicar la obra en la etapa en la que realmente está. Las anteriores quedan completas y las siguientes, pendientes.'
+        }
         pie={
           <>
             <Button variante="ghost" onClick={() => setModal(null)}>
@@ -242,7 +254,7 @@ export function EtapaActual({ obra, etapas, hoy, montadores }: { obra: Obra; eta
               cargando={pendiente}
               onClick={() =>
                 start(async () => {
-                  const r = await fijarEtapaActual(obra.id, Number(destino))
+                  const r = await fijarEtapaActual(obra.id, Number(destino), equipo)
                   if (!r.ok) return toast(r.error, 'error')
                   setModal(null)
                   toast(`Obra en la etapa ${destino}`)

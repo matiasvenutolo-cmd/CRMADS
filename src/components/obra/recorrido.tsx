@@ -11,18 +11,18 @@ import { cn } from '@/lib/utils'
 import { usePuedeEditar } from '@/components/shell/permisos'
 
 /** El hueco: una parada por etapa. Tocando el nombre se abre la carpeta de la etapa; tocando la fecha, la prevista. */
-export function Recorrido({ obraId, etapas, hoy }: { obraId: string; etapas: Etapa[]; hoy: string }) {
+export function Recorrido({ obraId, etapas, hoy, consulta = '' }: { obraId: string; etapas: Etapa[]; hoy: string; consulta?: string }) {
   return (
     <ol className="relative">
       <span className="absolute bottom-5 left-[19px] top-5 w-px bg-line-strong" aria-hidden />
       {etapas.map((e) => (
-        <Parada key={e.id} obraId={obraId} etapa={e} hoy={hoy} />
+        <Parada key={e.id} obraId={obraId} etapa={e} hoy={hoy} consulta={consulta} />
       ))}
     </ol>
   )
 }
 
-function Parada({ obraId, etapa: e, hoy }: { obraId: string; etapa: Etapa; hoy: string }) {
+function Parada({ obraId, etapa: e, hoy, consulta }: { obraId: string; etapa: Etapa; hoy: string; consulta: string }) {
   const router = useRouter()
   const [pendiente, start] = useTransition()
   const actual = e.estado === 'en_curso'
@@ -44,7 +44,7 @@ function Parada({ obraId, etapa: e, hoy }: { obraId: string; etapa: Etapa; hoy: 
       </span>
       <div className="min-w-0 flex-1 pt-[3px]">
         <Link
-          href={`?etapa=${e.orden}`}
+          href={`?${consulta}etapa=${e.orden}`}
           scroll={false}
           className={cn('block text-[14.5px] leading-snug decoration-line-strong underline-offset-[3px] hover:text-accent hover:underline', actual ? 'font-semibold text-ink' : 'text-ink-2')}
         >

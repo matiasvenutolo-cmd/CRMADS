@@ -128,12 +128,15 @@ export default async function HoyPage() {
                 <ul className="divide-y divide-line">
                   {[...d.etapasAtrasadas.map((e) => ({ ...e, atrasada: true })), ...d.etapasSemana.map((e) => ({ ...e, atrasada: false }))].map((e) => (
                     <li key={e.etapaId}>
-                      <Link href={`/obras/${e.obraId}`} className="group flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-subtle">
+                      <Link href={`/obras/${e.obraId}${e.varios && e.orden >= 4 ? `?asc=${e.equipo}` : ''}`} className="group flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-subtle">
                         <span className="flex size-10 shrink-0 flex-col items-center justify-center rounded-[10px] border border-line bg-subtle font-serif text-[20px] leading-none text-ink">
                           {e.orden}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[14.5px] font-medium text-ink">{e.etapa}</span>
+                          <span className="block truncate text-[14.5px] font-medium text-ink">
+                            {e.etapa}
+                            {e.varios && e.orden >= 4 && <span className="ml-1.5 text-[12.5px] font-normal text-ink-3">Asc {e.equipo}</span>}
+                          </span>
                           <span className="block truncate text-[13px] text-ink-3">
                             {e.direccion} · {e.clienteNombre} · <span className="font-mono text-[12px]">{codigoObra(e.numero)}</span>
                           </span>

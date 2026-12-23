@@ -7,7 +7,7 @@ export type Tramo = (typeof TRAMOS)[number] & { dias: number | null; enCurso: bo
  * Días de cada tramo entre fechas clave y total por responsable.
  * Un tramo sin fecha de cierre cuenta hasta hoy sólo si ninguna fecha posterior está cargada (es el que está corriendo).
  */
-export function calcularPlazos(inicioObra: string, hitos: Record<string, string>, hoy: string, etapasCompletas: number[] = []) {
+export function calcularPlazos(inicioObra: string | null, hitos: Record<string, string>, hoy: string, etapasCompletas: number[] = []) {
   const fecha = (clave: string) => (clave === 'inicio' ? inicioObra : hitos[clave] ?? null)
   const tramos: Tramo[] = TRAMOS.map((t, i) => {
     const desde = fecha(t.desde)

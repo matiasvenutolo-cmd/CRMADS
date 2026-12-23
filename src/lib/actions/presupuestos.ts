@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { db } from '@/lib/db/client'
 import { clientes, cotizaciones, etapas, obras, presupuestoVersiones, presupuestos } from '@/lib/db/schema'
+import { filasNuevas } from '@/lib/equipos'
 import { requerirEdicion } from '@/lib/session'
 import { ESTADOS_PRESUPUESTO, ETAPAS_OBRA, TIPOS_CONTACTO, codigoObra, etiquetaPresupuesto, normalizarNumeroAds, siguienteVersion, type EstadoPresupuesto, type TipoContacto } from '@/lib/dominio'
 import { dinero } from '@/lib/formato'
@@ -186,10 +187,11 @@ export async function ganarYCrearObra(id: string, opciones: { fechaAprobacion?: 
   if (!p) return { ok: false, error: 'No existe el presupuesto.' }
   const existente = await db.query.obras.findFirst({ where: eq(obras.presupuestoId, id), columns: { id: true } })
   if (existente) return { ok: true, data: { obraId: existente.id } }
-  const inicio = fechaOpcional(opciones.fechaInicio) ?? hoyISO()
+  const actual = Math.min(Math.max(Number(opciones.etapaActual) || 1, 1), ETAPAS_OBRA.length)
+  // Obra que arranca hoy: inicio hoy. Si ya venía avanzada y no se sabe el inicio, queda vacío (no se inventa).
+  const inicio = fechaOpcional(opciones.fechaInicio) ?? (actual === 1 ? hoyISO() : null)
   const aprobacion = fechaOpcional(opciones.fechaAprobacion) ?? hoyISO()
   if (aprobacion > hoyISO()) return { ok: false, error: 'La fecha de aprobación no puede ser futura.' }
-  const actual = Math.min(Math.max(Number(opciones.etapaActual) || 1, 1), ETAPAS_OBRA.length)
 
   const obraId = await db.transaction(async (tx) => {
     await tx.update(presupuestos).set({ estado: 'ganado', fechaAprobacion: aprobacion, proximoSeguimiento: null, motivoPerdida: null, updatedAt: new Date() }).where(eq(presupuestos.id, id))
@@ -209,15 +211,7 @@ export async function ganarYCrearObra(id: string, opciones: { fechaAprobacion?: 
         fechaFinEstimada: fechaOpcional(opciones.fechaFinEstimada),
       })
       .returning({ id: obras.id, numero: obras.numero })
-    await tx.insert(etapas).values(
-      ETAPAS_OBRA.map((nombre, i) => ({
-        obraId: o.id,
-        orden: i + 1,
-        nombre,
-        estado: i + 1 < actual ? 'completa' : i + 1 === actual ? 'en_curso' : 'pendiente',
-        fechaInicio: i === 0 || i + 1 === actual ? (actual === 1 ? inicio : null) : null,
-      }))
-    )
+    await tx.insert(etapas).values(filasNuevas(o.id, p.cantidadEquipos, actual, inicio))
     await registrarEvento(tx, { presupuestoId: id, tipo: 'estado', texto: `Ganado · se creó la obra ${codigoObra(o.numero)}`, usuarioId: u.id })
     await registrarEvento(tx, {
       obraId: o.id,

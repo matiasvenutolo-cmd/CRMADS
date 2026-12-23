@@ -3,20 +3,32 @@ import { and, asc, desc, eq, ilike, inArray, isNotNull, or, sql } from 'drizzle-
 import { db } from '@/lib/db/client'
 import { archivos, clientes, compras, pagos, etapas, eventos, obraHitos, obras, presupuestos, usuarios, type Etapa } from '@/lib/db/schema'
 import { hoyISO } from '@/lib/fechas'
+import { cantidadDeEquipos, vistaEquipo } from '@/lib/equipos'
 
 export type FiltroObras = 'en_curso' | 'terminadas' | 'todas'
 
-export type ResumenEtapas = { total: number; completas: number; actual: Etapa | null; atrasada: boolean }
+export type ResumenEquipo = { equipo: number; total: number; completas: number; actual: Etapa | null; atrasada: boolean }
+/** El resumen de la obra es el del ascensor más atrasado (la obra termina cuando se entrega el último). */
+export type ResumenEtapas = ResumenEquipo & { equipos: ResumenEquipo[]; avance: number }
 
-export function resumirEtapas(lista: Etapa[], hoy = hoyISO()): ResumenEtapas {
-  const ordenadas = [...lista].sort((a, b) => a.orden - b.orden)
+function resumirEquipo(lista: Etapa[], equipo: number, hoy: string): ResumenEquipo {
+  const ordenadas = vistaEquipo(lista, equipo)
   const actual = ordenadas.find((e) => e.estado === 'en_curso') ?? ordenadas.find((e) => e.estado === 'pendiente') ?? null
   return {
+    equipo,
     total: ordenadas.length,
     completas: ordenadas.filter((e) => e.estado === 'completa').length,
     actual,
     atrasada: !!actual?.fechaPrevista && actual.fechaPrevista < hoy,
   }
+}
+
+export function resumirEtapas(lista: Etapa[], hoy = hoyISO()): ResumenEtapas {
+  const equipos = Array.from({ length: cantidadDeEquipos(lista) }, (_, i) => resumirEquipo(lista, i + 1, hoy))
+  // Avance para ordenar: etapa actual del ascensor más atrasado (terminada = 10).
+  const avanceDe = (r: ResumenEquipo) => r.actual?.orden ?? 10
+  const peor = equipos.reduce((a, b) => (avanceDe(b) < avanceDe(a) ? b : a))
+  return { ...peor, atrasada: equipos.some((r) => r.atrasada), equipos, avance: avanceDe(peor) + equipos.reduce((s, r) => s + avanceDe(r), 0) / 100 }
 }
 
 export async function listarObras(filtro: FiltroObras, q?: string) {
@@ -38,6 +50,7 @@ export async function listarObras(filtro: FiltroObras, q?: string) {
       cantidadEquipos: obras.cantidadEquipos,
       estado: obras.estado,
       fechaFinEstimada: obras.fechaFinEstimada,
+      fechaFin: obras.fechaFin,
       clienteNombre: clientes.nombre,
     })
     .from(obras)
@@ -50,9 +63,17 @@ export async function listarObras(filtro: FiltroObras, q?: string) {
   return filas
     .map((f) => {
       const propias = todas.filter((e) => e.obraId === f.id)
-      return { ...f, etapas: propias, resumen: resumirEtapas(propias, hoy) }
+      const resumen = resumirEtapas(propias, hoy)
+      return { ...f, etapas: vistaEquipo(propias, resumen.equipo), resumen }
     })
-    .sort((a, b) => Number(b.resumen.atrasada) - Number(a.resumen.atrasada))
+    // En curso arriba, de la más cercana a terminar (etapa 9) a la que recién empieza; terminadas, la última entregada primero.
+    .sort((a, b) => {
+      const ta = a.estado === 'terminada' ? 1 : 0
+      const tb = b.estado === 'terminada' ? 1 : 0
+      if (ta !== tb) return ta - tb
+      if (ta) return (b.fechaFin ?? '').localeCompare(a.fechaFin ?? '') || b.numero - a.numero
+      return b.resumen.avance - a.resumen.avance || b.numero - a.numero
+    })
 }
 
 export async function contarObras() {
@@ -67,7 +88,7 @@ export async function getObra(id: string) {
   const delPresupuesto = o.presupuestoId ? eq(eventos.presupuestoId, o.presupuestoId) : undefined
   const [cliente, listaEtapas, historial, adjuntos, presupuesto, listaCompras, proveedores, listaPagos, montadores, listaHitos] = await Promise.all([
     db.query.clientes.findFirst({ where: eq(clientes.id, o.clienteId) }),
-    db.select().from(etapas).where(eq(etapas.obraId, id)).orderBy(asc(etapas.orden)),
+    db.select().from(etapas).where(eq(etapas.obraId, id)).orderBy(asc(etapas.orden), asc(etapas.equipo)),
     db
       .select({ id: eventos.id, tipo: eventos.tipo, texto: eventos.texto, createdAt: eventos.createdAt, autor: usuarios.nombre, obraId: eventos.obraId })
       .from(eventos)
@@ -84,7 +105,7 @@ export async function getObra(id: string) {
     db.selectDistinct({ proveedor: compras.proveedor }).from(compras).orderBy(asc(compras.proveedor)),
     db.select().from(pagos).where(eq(pagos.obraId, id)).orderBy(asc(pagos.createdAt)),
     db.selectDistinct({ montador: obras.montador }).from(obras).where(isNotNull(obras.montador)).orderBy(asc(obras.montador)),
-    db.select({ clave: obraHitos.clave, fecha: obraHitos.fecha }).from(obraHitos).where(eq(obraHitos.obraId, id)),
+    db.select({ clave: obraHitos.clave, fecha: obraHitos.fecha, equipo: obraHitos.equipo }).from(obraHitos).where(eq(obraHitos.obraId, id)),
   ])
-  return { ...o, cliente: cliente!, etapas: listaEtapas, resumen: resumirEtapas(listaEtapas), historial, adjuntos, presupuesto: presupuesto ?? null, compras: listaCompras, proveedores: proveedores.map((p) => p.proveedor), pagos: listaPagos, montadores: montadores.map((m) => m.montador!), hitos: Object.fromEntries(listaHitos.map((h) => [h.clave, h.fecha])) as Record<string, string> }
+  return { ...o, cliente: cliente!, etapas: listaEtapas, resumen: resumirEtapas(listaEtapas), historial, adjuntos, presupuesto: presupuesto ?? null, compras: listaCompras, proveedores: proveedores.map((p) => p.proveedor), pagos: listaPagos, montadores: montadores.map((m) => m.montador!), hitos: listaHitos }
 }

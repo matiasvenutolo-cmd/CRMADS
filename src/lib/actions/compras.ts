@@ -10,14 +10,16 @@ import { fechaOpcional, registrarEvento, textoLimpio, type Resultado } from './c
 
 const MAX_PROVEEDORES = 10
 
-export type CompraInput = { proveedor: string; detalle?: string; numeroPedido?: string; entregaPrevista?: string; compraPrevista?: string; fechaCompra?: string; finProduccion?: string }
+export type CompraInput = { proveedor: string; equipo?: number | string | null; detalle?: string; numeroPedido?: string; entregaPrevista?: string; compraPrevista?: string; fechaCompra?: string; finProduccion?: string }
 
 export async function guardarCompra(obraId: string, id: string | null, input: CompraInput): Promise<Resultado> {
   const u = await requerirEdicion()
   const proveedor = textoLimpio(input.proveedor)
   if (!proveedor) return { ok: false, error: 'Falta el proveedor.' }
+  const equipo = Number(input.equipo) || null
   const datos = {
     proveedor,
+    equipo: equipo && equipo >= 1 && equipo <= 12 ? equipo : null,
     detalle: textoLimpio(input.detalle),
     numeroPedido: textoLimpio(input.numeroPedido),
     compraPrevista: fechaOpcional(input.compraPrevista),
@@ -35,6 +37,7 @@ export async function guardarCompra(obraId: string, id: string | null, input: Co
     else await tx.insert(compras).values({ ...datos, obraId })
     await tx.update(obras).set({ updatedAt: new Date() }).where(eq(obras.id, obraId))
     const partes = [
+      datos.equipo && `Asc ${datos.equipo}`,
       datos.numeroPedido && `pedido N° ${datos.numeroPedido}`,
       datos.detalle,
       datos.fechaCompra ? `comprado el ${fechaCorta(datos.fechaCompra)}` : datos.compraPrevista && `comprar antes del ${fechaCorta(datos.compraPrevista)}`,

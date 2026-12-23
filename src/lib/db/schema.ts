@@ -85,7 +85,8 @@ export const obras = pgTable(
     paradas: integer('paradas'),
     velocidad: text('velocidad'),
     estado: text('estado').notNull().default('en_curso'),
-    fechaInicio: date('fecha_inicio').notNull(),
+    // Inicio de la obra (firma del contrato). Vacío si no se sabe: no se inventa con la fecha de carga.
+    fechaInicio: date('fecha_inicio'),
     // Plazo de entrega pedido por el cliente (se compara con fechaFin, la entrega real).
     fechaFinEstimada: date('fecha_fin_estimada'),
     fechaFin: date('fecha_fin'),
@@ -109,6 +110,8 @@ export const etapas = pgTable(
       .notNull()
       .references(() => obras.id, { onDelete: 'cascade' }),
     orden: integer('orden').notNull(),
+    // Obras con varios ascensores: las etapas 1 a 3 son comunes (equipo 1) y desde Compras cada ascensor tiene las suyas.
+    equipo: integer('equipo').notNull().default(1),
     nombre: text('nombre').notNull(),
     estado: text('estado').notNull().default('pendiente'),
     fechaPrevista: date('fecha_prevista'),
@@ -116,7 +119,7 @@ export const etapas = pgTable(
     fechaFin: date('fecha_fin'),
     notas: text('notas'),
   },
-  (t) => [uniqueIndex('etapas_obra_orden_uq').on(t.obraId, t.orden)]
+  (t) => [uniqueIndex('etapas_obra_orden_equipo_uq').on(t.obraId, t.orden, t.equipo)]
 )
 
 /** Fechas clave de cada obra (ver HITOS): de ellas sale de qué lado estuvo cada demora. */
@@ -127,10 +130,12 @@ export const obraHitos = pgTable(
       .notNull()
       .references(() => obras.id, { onDelete: 'cascade' }),
     clave: text('clave').notNull(),
+    // Ascensor al que corresponde (las fechas de las etapas comunes van en el 1).
+    equipo: integer('equipo').notNull().default(1),
     fecha: date('fecha').notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.obraId, t.clave] })]
+  (t) => [primaryKey({ columns: [t.obraId, t.clave, t.equipo] })]
 )
 
 // Versiones anteriores de un presupuesto. El presupuesto guarda siempre la vigente;
@@ -169,6 +174,8 @@ export const compras = pgTable(
       .notNull()
       .references(() => obras.id, { onDelete: 'cascade' }),
     proveedor: text('proveedor').notNull(),
+    // Ascensor al que corresponde la compra; vacío = toda la obra.
+    equipo: integer('equipo'),
     detalle: text('detalle'),
     // N° de pedido que asigna el proveedor (Wittur, Beltek): se usa para todo reclamo.
     numeroPedido: text('numero_pedido'),
@@ -230,6 +237,8 @@ export const archivos = pgTable(
     // Sin etapa = fotos y archivos sueltos.
     etapaOrden: integer('etapa_orden'),
     categoria: text('categoria'),
+    // Ascensor (sólo en etapas propias de cada ascensor); vacío = toda la obra.
+    equipo: integer('equipo'),
     pathname: text('pathname').notNull(),
     thumbPathname: text('thumb_pathname'),
     contentType: text('content_type').notNull(),

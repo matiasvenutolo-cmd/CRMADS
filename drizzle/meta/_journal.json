@@ -99,6 +99,13 @@
       "when": 1798041593680,
       "tag": "0013_orden_electromecanico_8663",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798054486599,
+      "tag": "0014_equipos_por_ascensor",
+      "breakpoints": true
     }
   ]
 }

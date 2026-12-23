@@ -33,7 +33,7 @@ function seguro(nombre: string) {
   return nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(-80)
 }
 
-export function Archivos({ destino, archivos, compacto, carpeta, textoSubir }: { destino: { presupuestoId?: string; obraId?: string }; archivos: Archivo[]; compacto?: boolean; carpeta?: { etapa: number; documento?: string }; textoSubir?: string }) {
+export function Archivos({ destino, archivos, compacto, carpeta, textoSubir }: { destino: { presupuestoId?: string; obraId?: string }; archivos: Archivo[]; compacto?: boolean; carpeta?: { etapa: number; documento?: string; equipo?: number }; textoSubir?: string }) {
   const router = useRouter()
   const toast = useToast()
   const input = useRef<HTMLInputElement>(null)

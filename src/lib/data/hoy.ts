@@ -37,14 +37,14 @@ export async function datosHoy() {
       .where(and(inArray(presupuestos.estado, ['enviado', 'negociacion']), isNull(presupuestos.proximoSeguimiento)))
       .orderBy(asc(presupuestos.fechaEnvio)),
     db
-      .select({ etapaId: etapas.id, etapa: etapas.nombre, orden: etapas.orden, fechaPrevista: etapas.fechaPrevista, obraId: obras.id, numero: obras.numero, direccion: obras.direccion, clienteNombre: clientes.nombre })
+      .select({ etapaId: etapas.id, etapa: etapas.nombre, orden: etapas.orden, equipo: etapas.equipo, varios: sql<boolean>`${obras.cantidadEquipos} > 1`, fechaPrevista: etapas.fechaPrevista, obraId: obras.id, numero: obras.numero, direccion: obras.direccion, clienteNombre: clientes.nombre })
       .from(etapas)
       .innerJoin(obras, eq(obras.id, etapas.obraId))
       .innerJoin(clientes, eq(clientes.id, obras.clienteId))
       .where(and(eq(etapas.estado, 'en_curso'), eq(obras.estado, 'en_curso'), sql`${etapas.fechaPrevista} < ${hoy}`))
       .orderBy(asc(etapas.fechaPrevista)),
     db
-      .select({ etapaId: etapas.id, etapa: etapas.nombre, orden: etapas.orden, fechaPrevista: etapas.fechaPrevista, obraId: obras.id, numero: obras.numero, direccion: obras.direccion, clienteNombre: clientes.nombre })
+      .select({ etapaId: etapas.id, etapa: etapas.nombre, orden: etapas.orden, equipo: etapas.equipo, varios: sql<boolean>`${obras.cantidadEquipos} > 1`, fechaPrevista: etapas.fechaPrevista, obraId: obras.id, numero: obras.numero, direccion: obras.direccion, clienteNombre: clientes.nombre })
       .from(etapas)
       .innerJoin(obras, eq(obras.id, etapas.obraId))
       .innerJoin(clientes, eq(clientes.id, obras.clienteId))

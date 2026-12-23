@@ -23,7 +23,7 @@ export function ObraForm({ abierto, onCerrar, opciones, hoy, existente, montador
   const [localidad, setLocalidad] = useState(existente?.localidad ?? '')
   const [tipologia, setTipologia] = useState(existente?.tipologia ?? '')
   const [cantidad, setCantidad] = useState(String(existente?.cantidadEquipos ?? 1))
-  const [inicio, setInicio] = useState(existente?.fechaInicio ?? hoy)
+  const [inicio, setInicio] = useState(existente?.fechaInicio ?? '')
   const [fin, setFin] = useState(existente?.fechaFinEstimada ?? '')
   const [etapa, setEtapa] = useState('1')
   const [tecnicos, setTecnicos] = useState({ cargaKg: existente?.cargaKg?.toString() ?? '', paradas: existente?.paradas?.toString() ?? '', velocidad: existente?.velocidad ?? '' })
@@ -35,6 +35,8 @@ export function ObraForm({ abierto, onCerrar, opciones, hoy, existente, montador
   function guardar() {
     setError(undefined)
     if (!existente && !cliente) return setError('Elegí o creá el cliente.')
+    const menos = existente ? existente.cantidadEquipos - (Number(cantidad) || 1) : 0
+    if (menos > 0 && !confirm(`Se van a borrar las etapas y fechas de ${menos === 1 ? 'un ascensor' : `${menos} ascensores`} (los últimos). ¿Seguimos?`)) return
     const datos = { clienteId: cliente?.id, clienteNuevo: cliente?.nuevo, direccion, localidad, tipologia, cantidadEquipos: cantidad, fechaInicio: inicio, fechaFinEstimada: fin, etapaActual: Number(etapa), montador, municipal, fechaMunicipal, notas, ...tecnicos }
     start(async () => {
       const r = existente ? await editarObra(existente.id, datos) : await crearObra(datos)
@@ -101,7 +103,7 @@ export function ObraForm({ abierto, onCerrar, opciones, hoy, existente, montador
               ))}
             </Select>
           </Field>
-          <Field label="Equipos" htmlFor="o-cant">
+          <Field label="Equipos" htmlFor="o-cant" hint={Number(cantidad) > 1 ? 'Desde Compras, cada ascensor avanza por separado.' : undefined}>
             <Input id="o-cant" inputMode="numeric" value={cantidad} onChange={(e) => setCantidad(e.target.value.replace(/\D/g, ''))} />
           </Field>
         </div>
@@ -117,7 +119,7 @@ export function ObraForm({ abierto, onCerrar, opciones, hoy, existente, montador
           </Field>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Inicio de obra" htmlFor="o-inicio">
+          <Field label="Inicio de obra" htmlFor="o-inicio" hint="Firma del contrato. Si no la sabés, dejala vacía.">
             <Input id="o-inicio" type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} />
           </Field>
           <Field label="Plazo de entrega pedido por el cliente" htmlFor="o-fin">

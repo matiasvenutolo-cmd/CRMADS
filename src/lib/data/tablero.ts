@@ -2,6 +2,7 @@ import 'server-only'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { clientes, compras, etapas, obras, pagos, presupuestos } from '@/lib/db/schema'
+import { cantidadDeEquipos, etapasDeLaObra, vistaEquipo } from '@/lib/equipos'
 import { estadoPago } from '@/lib/pagos'
 import { ESTADOS_ACTIVOS, ETAPAS_OBRA, type EstadoPresupuesto } from '@/lib/dominio'
 import { diferenciaDias, hoyISO } from '@/lib/fechas'
@@ -50,7 +51,7 @@ export async function datosTablero() {
       .from(presupuestos)
       .innerJoin(clientes, eq(clientes.id, presupuestos.clienteId)),
     db.select({ id: obras.id, estado: obras.estado, equipos: obras.cantidadEquipos, fechaInicio: obras.fechaInicio, fechaFinEstimada: obras.fechaFinEstimada, fechaFin: obras.fechaFin }).from(obras),
-    db.select({ obraId: etapas.obraId, orden: etapas.orden, estado: etapas.estado, fechaPrevista: etapas.fechaPrevista, fechaFin: etapas.fechaFin }).from(etapas),
+    db.select({ obraId: etapas.obraId, orden: etapas.orden, equipo: etapas.equipo, estado: etapas.estado, fechaPrevista: etapas.fechaPrevista, fechaFin: etapas.fechaFin }).from(etapas),
     db
       .select({ id: compras.id, obraId: obras.id, obra: obras.direccion, cliente: clientes.nombre, proveedor: compras.proveedor, detalle: compras.detalle, compraPrevista: compras.compraPrevista, fechaCompra: compras.fechaCompra, finProduccion: compras.finProduccion })
       .from(compras)
@@ -207,9 +208,14 @@ export async function datosTablero() {
 
   // Obras: en qué etapa está cada una y cuándo se entregan.
   const enCurso = filasObras.filter((o) => o.estado === 'en_curso')
+  // Con varios ascensores cuenta el más atrasado (la obra termina cuando se entrega el último).
   const etapaActual = (obraId: string) => {
-    const l = filasEtapas.filter((e) => e.obraId === obraId).sort((a, b) => a.orden - b.orden)
-    return l.find((e) => e.estado === 'en_curso') ?? l.find((e) => e.estado === 'pendiente') ?? null
+    const propias = filasEtapas.filter((e) => e.obraId === obraId)
+    const actuales = Array.from({ length: cantidadDeEquipos(propias) }, (_, i) => {
+      const l = vistaEquipo(propias, i + 1)
+      return l.find((e) => e.estado === 'en_curso') ?? l.find((e) => e.estado === 'pendiente') ?? null
+    }).filter((e) => e != null)
+    return actuales.sort((a, b) => a.orden - b.orden)[0] ?? null
   }
   const porEtapa = ETAPAS_OBRA.map((nombre, i) => {
     const l = enCurso.filter((o) => etapaActual(o.id)?.orden === i + 1)
@@ -252,7 +258,7 @@ export async function datosTablero() {
   }
 
   // Cobranzas: cuánto hay que cobrar cada mes, separado en pesos y dólares (no se mezclan).
-  const conEstado = filasPagos.map((p) => ({ ...p, monto: p.monto ?? 0, ...estadoPago(p, filasEtapas.filter((e) => e.obraId === p.obraId), hoy) }))
+  const conEstado = filasPagos.map((p) => ({ ...p, monto: p.monto ?? 0, ...estadoPago(p, etapasDeLaObra(filasEtapas.filter((e) => e.obraId === p.obraId)), hoy) }))
   const porMoneda = (l: typeof conEstado) => ({ ARS: suma(l.filter((p) => p.moneda !== 'USD'), (p) => p.monto), USD: suma(l.filter((p) => p.moneda === 'USD'), (p) => p.monto) })
   const mesesCobro = Array.from({ length: 6 }, (_, i) => {
     const [y, m] = hoy.split('-').map(Number) as [number, number]
