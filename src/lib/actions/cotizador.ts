@@ -27,6 +27,7 @@ function sanear(c: Cotizacion): Cotizacion {
     descuentoComercial: Math.min(100, Math.max(0, num(c.descuentoComercial))),
     redondeo: Math.max(0, num(c.redondeo)),
     precioManual: c.precioManual == null || !num(c.precioManual) ? null : num(c.precioManual),
+    moneda: c.moneda === 'ARS' ? 'ARS' : 'USD',
     alternativas: (c.alternativas ?? []).slice(0, 10).map((a) => ({ id: str(a.id, 20), concepto: str(a.concepto, 500), monto: num(a.monto) })),
     encabezado: { lugar: str(c.encabezado?.lugar, 80), fecha: str(c.encabezado?.fecha, 10), atencion: str(c.encabezado?.atencion, 200), referencia: str(c.encabezado?.referencia, 600) },
     condiciones: { pago: str(c.condiciones?.pago, 500), plazo: str(c.condiciones?.plazo, 500), validez: str(c.condiciones?.validez, 100) },
@@ -55,11 +56,13 @@ export async function usarPrecioCotizado(presupuestoId: string, datos: Cotizacio
   const u = await requerirEdicion()
   const guardada = await guardarCotizacion(presupuestoId, datos)
   if (!guardada.ok) return guardada
-  const total = calcular(sanear(datos)).total
+  const limpio = sanear(datos)
+  const total = calcular(limpio).total
+  const moneda = limpio.moneda ?? 'USD'
   const p = await db.query.presupuestos.findFirst({ where: eq(presupuestos.id, presupuestoId), columns: { monto: true, moneda: true } })
   if (!p) return { ok: false, error: 'No existe el presupuesto.' }
-  await db.update(presupuestos).set({ monto: total, moneda: 'USD', updatedAt: new Date() }).where(eq(presupuestos.id, presupuestoId))
-  await registrarEvento(db, { presupuestoId, tipo: 'sistema', texto: `Monto tomado del cotizador: ${p.monto != null ? `${dinero(p.monto, p.moneda)} → ` : ''}${dinero(total, 'USD')}`, usuarioId: u.id })
+  await db.update(presupuestos).set({ monto: total, moneda, updatedAt: new Date() }).where(eq(presupuestos.id, presupuestoId))
+  await registrarEvento(db, { presupuestoId, tipo: 'sistema', texto: `Monto tomado del cotizador: ${p.monto != null ? `${dinero(p.monto, p.moneda)} → ` : ''}${dinero(total, moneda)}`, usuarioId: u.id })
   revalidatePath('/', 'layout')
   return { ok: true }
 }

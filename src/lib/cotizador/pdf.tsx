@@ -1,7 +1,7 @@
 import 'server-only'
 import path from 'node:path'
-import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer'
-import type { DocumentoCotizacion } from './documento'
+import { Document, Image, Link, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer'
+import { SITIO_WEB, type DocumentoCotizacion } from './documento'
 
 const AZUL = '#023D80'
 const NARANJA = '#FAA61A'
@@ -10,11 +10,16 @@ const TINTA = '#23272B'
 const LINEA = '#D8E0E7'
 
 const s = StyleSheet.create({
-  pagina: { paddingTop: 86, paddingBottom: 60, paddingHorizontal: 54, fontFamily: 'Helvetica', fontSize: 9.4, color: TINTA, lineHeight: 1.45 },
-  header: { position: 'absolute', top: 28, left: 54, right: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 8, borderBottomWidth: 1.5, borderBottomColor: NARANJA },
-  logo: { width: 58, height: 32 },
-  marca: { fontFamily: 'Helvetica-Bold', fontSize: 9, color: AZUL, letterSpacing: 1.2 },
-  footer: { position: 'absolute', top: 808, left: 54, right: 54, flexDirection: 'row', justifyContent: 'space-between', fontSize: 7.5, color: GRIS },
+  pagina: { paddingTop: 118, paddingBottom: 140, paddingHorizontal: 54, fontFamily: 'Helvetica', fontSize: 9.4, color: TINTA, lineHeight: 1.45 },
+  // Encabezado y pie: las mismas imágenes que usan los Word de ADS.
+  header: { position: 'absolute', top: 22, left: 54, right: 54 },
+  membrete: { width: 487, height: 79.6 },
+  // react-pdf no ubica bien «bottom» en elementos fijos: se posiciona desde arriba.
+  footer: { position: 'absolute', top: 716, left: 54, right: 54 },
+  pieLinea: { flexDirection: 'row', justifyContent: 'space-between', fontSize: 7.5, color: GRIS, marginBottom: 4 },
+  pieImagen: { position: 'absolute', top: 732, left: 77.5, width: 440, height: 101.2 },
+  web: { marginTop: 4, marginBottom: 6, color: GRIS },
+  webLink: { fontFamily: 'Helvetica-Bold', color: AZUL, textDecoration: 'none' },
   arriba: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
   fecha: { color: GRIS },
   numeroCaja: { alignItems: 'flex-end' },
@@ -37,19 +42,23 @@ const s = StyleSheet.create({
 })
 
 function Documento({ doc }: { doc: DocumentoCotizacion }) {
-  const logo = path.join(process.cwd(), 'public/logo/ads-logo.png')
+  const encabezado = path.join(process.cwd(), 'public/logo/membrete-encabezado.png')
+  const pie = path.join(process.cwd(), 'public/logo/membrete-pie.png')
   return (
     <Document title={`Presupuesto ${doc.numero}`} author="Ascensores del Sur">
       <Page size="A4" style={s.pagina}>
         <View style={s.header} fixed>
           {/* eslint-disable-next-line jsx-a11y/alt-text */}
-          <Image src={logo} style={s.logo} />
-          <Text style={s.marca}>ASCENSORES DEL SUR</Text>
+          <Image src={encabezado} style={s.membrete} />
         </View>
         <View style={s.footer} fixed>
-          <Text>Presupuesto {doc.numero}</Text>
-          <Text render={({ pageNumber, totalPages }) => `Página ${pageNumber} de ${totalPages}`} />
+          <View style={s.pieLinea}>
+            <Link src={`https://${SITIO_WEB}`} style={{ color: AZUL, textDecoration: 'none' }}>{SITIO_WEB}</Link>
+            <Text render={({ pageNumber, totalPages }) => `Presupuesto ${doc.numero} · Página ${pageNumber} de ${totalPages}`} />
+          </View>
         </View>
+        {/* eslint-disable-next-line jsx-a11y/alt-text */}
+        <Image src={pie} style={s.pieImagen} fixed />
 
         <View style={s.arriba}>
           <View>
@@ -74,6 +83,13 @@ function Documento({ doc }: { doc: DocumentoCotizacion }) {
           if (b.t === 'titulo') return <Text key={i} style={s.titulo} minPresenceAhead={40}>{b.texto}</Text>
           if (b.t === 'parrafo') return <Text key={i} style={[s.parrafo, b.negrita ? s.negrita : {}]}>{b.texto}</Text>
           if (b.t === 'salto') return <View key={i} break />
+          if (b.t === 'web')
+            return (
+              <Text key={i} style={s.web}>
+                {b.texto}
+                <Link src={`https://${b.sitio}`} style={s.webLink}>{b.sitio}</Link>
+              </Text>
+            )
           if (b.t === 'precio')
             return (
               <View key={i} style={s.precio} wrap={false}>

@@ -4,11 +4,14 @@
 //   precio     = subtotal × actualización × coeficiente (+ lo que va sin margen, p. ej. la máquina)
 // Todo es por equipo; el total multiplica por la cantidad.
 
+// Cada tipo es un «formato» de presupuesto: su ficha técnica, sus textos y su redacción.
 export const TIPOS_EQUIPO = {
-  electromecanico: 'Electromecánico',
+  electromecanico: 'Electromecánico / sin sala de máquinas',
   hidraulico: 'Hidráulico',
   monta_vehiculos: 'Monta vehículos',
   monta_platos: 'Monta platos',
+  monta_cargas: 'Monta cargas',
+  adicional: 'Adicional',
 } as const
 export type TipoEquipo = keyof typeof TIPOS_EQUIPO
 
@@ -16,6 +19,8 @@ export function tipoDesdeTipologia(tipologia: string): TipoEquipo {
   const t = tipologia.toLowerCase()
   if (t.includes('vehí') || t.includes('vehi')) return 'monta_vehiculos'
   if (t.includes('platos')) return 'monta_platos'
+  if (t.includes('cargas')) return 'monta_cargas'
+  if (t.includes('adicional')) return 'adicional'
   if (t.includes('hidráulico') || t.includes('hidraulico')) return 'hidraulico'
   return 'electromecanico'
 }
@@ -34,6 +39,7 @@ export type Categoria = keyof typeof CATEGORIAS
 export type LineaCosto = { id: string; categoria: Categoria; nombre: string; cantidad: number; costo: number; sinMargen: boolean }
 export type CampoFicha = { id: string; campo: string; valor: string }
 export type SeccionDoc = { id: string; grupo: 'tecnica' | 'condiciones'; titulo: string; texto: string; incluir: boolean }
+export type Moneda = 'USD' | 'ARS'
 export type Alternativa = { id: string; concepto: string; monto: number }
 
 export type Cotizacion = {
@@ -50,6 +56,7 @@ export type Cotizacion = {
   redondeo: number
   precioManual: number | null // por equipo; null = se usa el sugerido
   alternativas: Alternativa[]
+  moneda?: Moneda // USD si no está (las cotizaciones anteriores)
   encabezado: { lugar: string; fecha: string; atencion: string; referencia: string }
   condiciones: { pago: string; plazo: string; validez: string }
   secciones: SeccionDoc[]
@@ -118,6 +125,13 @@ export function calcular(c: Cotizacion) {
 }
 export type Calculo = ReturnType<typeof calcular>
 
+/** Formatos que no llevan las condiciones generales (el adicional es una nota corta). */
+export const SIN_CONDICIONES_GENERALES: TipoEquipo[] = ['adicional']
+
+export function formatoMoneda(v: number, moneda: Moneda = 'USD') {
+  return `${moneda === 'ARS' ? '$' : 'USD'} ${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 }).format(Math.round(v))}`
+}
+
 const UNIDADES = ['', 'Un', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete', 'Ocho', 'Nueve', 'Diez']
 
 /** «Un (1) Ascensor electromecánico…», como en los Word de ADS. */
@@ -125,8 +139,19 @@ export function cantidadEnTexto(cantidad: number) {
   return `${UNIDADES[cantidad] ?? cantidad} (${cantidad})`
 }
 
+const EQUIPO_EN_REFERENCIA: Record<TipoEquipo, string> = {
+  electromecanico: 'Ascensor Electromecánico',
+  hidraulico: 'Ascensor Hidráulico',
+  monta_vehiculos: 'Monta Vehículos',
+  monta_platos: 'Monta Cargas Tipo Monta Platos',
+  monta_cargas: 'Monta Cargas',
+  adicional: '',
+}
+
 export function referenciaSugerida(p: { cantidad: number; tipo: TipoEquipo; direccion: string; localidad: string | null }) {
-  const equipo = p.tipo === 'hidraulico' ? 'Ascensor Hidráulico' : p.tipo === 'monta_vehiculos' ? 'Monta Vehículos' : p.tipo === 'monta_platos' ? 'Monta Platos' : 'Ascensor Electromecánico'
+  const lugar = `${p.direccion}${p.localidad ? ` – ${p.localidad}` : ''}`
+  if (p.tipo === 'adicional') return `Adicional para la obra ubicada en ${lugar}.`
+  const equipo = EQUIPO_EN_REFERENCIA[p.tipo]
   const plural = p.cantidad > 1 ? (equipo.startsWith('Ascensor') ? equipo.replace('Ascensor', 'Ascensores') : equipo) : equipo
-  return `Provisión e Instalación de ${cantidadEnTexto(p.cantidad)} ${plural} ubicado${p.cantidad > 1 ? 's' : ''} en ${p.direccion}${p.localidad ? ` – ${p.localidad}` : ''}.`
+  return `Provisión e Instalación de ${cantidadEnTexto(p.cantidad)} ${plural} ubicado${p.cantidad > 1 ? 's' : ''} en ${lugar}.`
 }

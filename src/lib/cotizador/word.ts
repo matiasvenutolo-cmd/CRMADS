@@ -1,8 +1,8 @@
 import 'server-only'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { AlignmentType, BorderStyle, Document, Footer, Header, ImageRun, Packer, PageBreak, PageNumber, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType } from 'docx'
-import type { DocumentoCotizacion } from './documento'
+import { AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, ImageRun, Packer, PageBreak, PageNumber, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType } from 'docx'
+import { SITIO_WEB, type DocumentoCotizacion } from './documento'
 
 const AZUL = '023D80'
 const NARANJA = 'FAA61A'
@@ -13,7 +13,10 @@ const FUENTE = 'Arial'
 const t = (texto: string, o: { bold?: boolean; color?: string; size?: number } = {}) => new TextRun({ text: texto, font: FUENTE, size: o.size ?? 20, bold: o.bold, color: o.color ?? TINTA })
 
 export async function documentoWord(doc: DocumentoCotizacion): Promise<Buffer> {
-  const logo = await readFile(path.join(process.cwd(), 'public/logo/ads-logo.png'))
+  // Encabezado y pie: las mismas imágenes que usan los Word de ADS.
+  const [encabezado, pie] = await Promise.all([readFile(path.join(process.cwd(), 'public/logo/membrete-encabezado.png')), readFile(path.join(process.cwd(), 'public/logo/membrete-pie.png'))])
+  const enlace = (sitio: string, o: { size?: number } = {}) =>
+    new ExternalHyperlink({ link: `https://${sitio}`, children: [new TextRun({ text: sitio, font: FUENTE, size: o.size ?? 20, bold: !o.size, color: AZUL })] })
   const cuerpo: (Paragraph | Table)[] = []
 
   cuerpo.push(new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { after: 120 }, children: [t(doc.lugarFecha, { color: GRIS })] }))
@@ -43,6 +46,7 @@ export async function documentoWord(doc: DocumentoCotizacion): Promise<Buffer> {
         })
       )
     else if (b.t === 'dato') cuerpo.push(new Paragraph({ spacing: { before: 120, after: 60 }, children: [t(`${b.etiqueta.toUpperCase()}: `, { bold: true, color: AZUL }), t(b.valor)] }))
+    else if (b.t === 'web') cuerpo.push(new Paragraph({ spacing: { before: 60, after: 120 }, children: [t(b.texto, { color: GRIS }), enlace(b.sitio)] }))
     else if (b.t === 'salto') cuerpo.push(new Paragraph({ children: [new PageBreak()] }))
     else if (b.t === 'ficha')
       cuerpo.push(
@@ -76,14 +80,11 @@ export async function documentoWord(doc: DocumentoCotizacion): Promise<Buffer> {
     styles: { default: { document: { run: { font: FUENTE, size: 20 } } } },
     sections: [
       {
-        properties: { page: { margin: { top: 1300, bottom: 1100, left: 1200, right: 1200 } } },
+        properties: { page: { margin: { top: 2250, bottom: 2700, left: 1200, right: 1200, header: 400, footer: 300 } } },
         headers: {
           default: new Header({
             children: [
-              new Paragraph({
-                border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: NARANJA, space: 6 } },
-                children: [new ImageRun({ type: 'png', data: logo, transformation: { width: 86, height: 48 } }), t('    ASCENSORES DEL SUR', { bold: true, color: AZUL, size: 20 })],
-              }),
+              new Paragraph({ children: [new ImageRun({ type: 'png', data: encabezado, transformation: { width: 634, height: 104 } })] }),
             ],
           }),
         },
@@ -91,9 +92,11 @@ export async function documentoWord(doc: DocumentoCotizacion): Promise<Buffer> {
           default: new Footer({
             children: [
               new Paragraph({
-                alignment: AlignmentType.RIGHT,
-                children: [t(`Presupuesto ${doc.numero} · Página `, { color: GRIS, size: 16 }), new TextRun({ children: [PageNumber.CURRENT], font: FUENTE, size: 16, color: GRIS }), t(' de ', { color: GRIS, size: 16 }), new TextRun({ children: [PageNumber.TOTAL_PAGES], font: FUENTE, size: 16, color: GRIS })],
+                tabStops: [{ type: 'right', position: 9500 }],
+                spacing: { after: 60 },
+                children: [enlace(SITIO_WEB, { size: 16 }), t(`\tPresupuesto ${doc.numero} · Página `, { color: GRIS, size: 16 }), new TextRun({ children: [PageNumber.CURRENT], font: FUENTE, size: 16, color: GRIS }), t(' de ', { color: GRIS, size: 16 }), new TextRun({ children: [PageNumber.TOTAL_PAGES], font: FUENTE, size: 16, color: GRIS })],
               }),
+              new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ type: 'png', data: pie, transformation: { width: 580, height: 133 } })] }),
             ],
           }),
         },

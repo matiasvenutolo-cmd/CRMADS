@@ -2,17 +2,16 @@
 
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChevronDown, Download, FileText, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react'
+import { Calculator, ChevronDown, Download, FileText, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/field'
 import { useToast } from '@/components/ui/toast'
 import { usePuedeEditar } from '@/components/shell/permisos'
 import { guardarCotizacion, usarPrecioCotizado } from '@/lib/actions/cotizador'
-import { CATEGORIAS, TIPOS_EQUIPO, calcular, conParadas, referenciaSugerida, uid, type Categoria, type Cotizacion, type LineaCosto, type TipoEquipo } from '@/lib/cotizador/modelo'
-import { baseSugerida, manoDeObraSugerida, seccionesPorDefecto, type Catalogo } from '@/lib/cotizador/nueva'
+import { CATEGORIAS, TIPOS_EQUIPO, calcular, conParadas, formatoMoneda, referenciaSugerida, uid, type Categoria, type Cotizacion, type LineaCosto, type Moneda, type TipoEquipo } from '@/lib/cotizador/modelo'
+import { baseSugerida, fichaPorDefecto, manoDeObraSugerida, seccionesPorDefecto, type Catalogo } from '@/lib/cotizador/nueva'
 import { cn } from '@/lib/utils'
 
-const usd = (v: number) => `US$ ${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 }).format(Math.round(v))}`
 const dec = (v: number) => new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(v)
 
 function Numero({ value, onChange, className, ...p }: { value: number; onChange: (v: number) => void; className?: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
@@ -55,6 +54,8 @@ export function EditorCotizacion({
   const [existe, setExiste] = useState(guardada)
   const [abiertas, setAbiertas] = useState<Record<string, boolean>>({})
   const r = useMemo(() => calcular(c), [c])
+  const moneda: Moneda = c.moneda ?? 'USD'
+  const usd = (v: number) => formatoMoneda(v, moneda)
 
   const set = (cambio: Partial<Cotizacion>) => {
     setC((x) => ({ ...x, ...cambio }))
@@ -66,10 +67,13 @@ export function EditorCotizacion({
   const moSugerida = manoDeObraSugerida(catalogo, c.paradas)
   const itemsActivos = catalogo.items.filter((i) => i.activo)
 
-  function guardar(despues?: () => void) {
+  function guardar(despues?: () => void, alFallar?: () => void) {
     start(async () => {
       const res = await guardarCotizacion(presupuesto.id, c)
-      if (!res.ok) return toast(res.error, 'error')
+      if (!res.ok) {
+        alFallar?.()
+        return toast(res.error, 'error')
+      }
       setSucia(false)
       setExiste(true)
       if (despues) despues()
@@ -78,9 +82,17 @@ export function EditorCotizacion({
     })
   }
 
-  function descargar(formato: 'pdf' | 'word') {
-    const abrir = () => window.open(`/cotizacion/${presupuesto.id}/${formato}${formato === 'pdf' ? '?ver' : ''}`, '_blank')
-    if (sucia && puedeEditar) guardar(abrir)
+  // La pestaña del PDF se abre en el mismo clic: si se abre después de guardar, el navegador
+  // la toma como ventana emergente y la bloquea (le pasó a Fabricio con su primera cotización).
+  // El Word se descarga sin abrir otra pestaña.
+  function descargar(formato: 'pdf' | 'word' | 'costos') {
+    const url = `/cotizacion/${presupuesto.id}/${formato}${formato === 'word' ? '' : '?ver'}`
+    const pestana = formato === 'word' ? null : window.open('', '_blank')
+    const abrir = () => {
+      if (pestana) pestana.location.href = url
+      else window.location.href = url
+    }
+    if (sucia && puedeEditar) guardar(abrir, () => pestana?.close())
     else abrir()
   }
 
@@ -97,12 +109,20 @@ export function EditorCotizacion({
 
   function cambiarTipo(tipo: TipoEquipo) {
     if (tipo === c.tipo) return
-    const reemplazar = confirm('¿Cargar los textos del documento para este tipo de equipo? Se reemplazan las secciones técnicas actuales.')
-    const base = baseSugerida(catalogo, tipo, c.paradas)
+    const reemplazar = confirm(`¿Cargar el formato «${TIPOS_EQUIPO[tipo]}»? Se reemplazan la ficha técnica y los textos del documento por los de ese formato.`)
+    const base = tipo === 'adicional' ? null : baseSugerida(catalogo, tipo, c.paradas)
     set({
       tipo,
       base: base ? { precio: base.precio, descuento: catalogo.config.descuento_proveedor[tipo] ?? 1, detalle: `Lista ${base.paradas} paradas${base.detalle ? ` · ${base.detalle}` : ''}` } : c.base,
-      secciones: reemplazar ? [...seccionesPorDefecto(catalogo, tipo, c.paradas).filter((s) => s.grupo === 'tecnica'), ...c.secciones.filter((s) => s.grupo === 'condiciones')] : c.secciones,
+      ...(reemplazar
+        ? {
+            ficha: fichaPorDefecto(catalogo, tipo, { paradas: c.paradas, cantidad: c.cantidad }),
+            secciones: seccionesPorDefecto(catalogo, tipo, c.paradas),
+            moneda: tipo === 'adicional' ? 'ARS' : 'USD',
+            ...(tipo === 'adicional' ? { cantidad: 1 } : {}),
+            encabezado: { ...c.encabezado, referencia: referenciaSugerida({ cantidad: c.cantidad, tipo, direccion: presupuesto.direccion, localidad: presupuesto.localidad }) },
+          }
+        : {}),
     })
   }
 
@@ -139,12 +159,15 @@ export function EditorCotizacion({
               </Select>
             </Field>
             <Field label="Equipos" htmlFor="c-cant">
-              <Numero id="c-cant" value={c.cantidad} onChange={(v) => set({ cantidad: Math.max(1, Math.round(v)) })} />
+              <Numero id="c-cant" value={c.cantidad} onChange={(v) => {
+                const cantidad = Math.max(1, Math.round(v))
+                set({ cantidad, ficha: c.ficha.map((f) => (f.campo.trim().toLowerCase() === 'cantidad' ? { ...f, valor: String(cantidad) } : f)) })
+              }} />
             </Field>
             <Field label="Paradas" htmlFor="c-par">
               <Numero id="c-par" value={c.paradas} onChange={(v) => {
                 const paradas = Math.max(1, Math.round(v))
-                set({ paradas, secciones: c.secciones.map((s) => (s.grupo === 'tecnica' ? { ...s, texto: conParadas(s.texto, paradas) } : s)), ficha: c.ficha.map((f) => (/parada/i.test(f.campo) ? { ...f, valor: `${String(paradas).padStart(2, '0')} Paradas.` } : f)) })
+                set({ paradas, secciones: c.secciones.map((s) => (s.grupo === 'tecnica' ? { ...s, texto: conParadas(s.texto, paradas) } : s)), ficha: c.ficha.map((f) => (/parada/i.test(f.campo) ? { ...f, valor: c.tipo === 'electromecanico' ? `${String(paradas).padStart(2, '0')} Paradas.` : String(paradas) } : f)) })
               }} />
             </Field>
           </div>
@@ -168,6 +191,7 @@ export function EditorCotizacion({
 
         {/* 02 · Costos */}
         <Paso n={2} titulo="Costos" descripcion="Lo que antes estaba en el Excel: precio de lista, puertas, adicionales, fletes y mano de obra.">
+          {c.tipo !== 'adicional' && (
           <div className="rounded-control border border-line bg-subtle p-4">
             <div className="grid gap-3 sm:grid-cols-[1fr_120px_140px]">
               <Field label="Precio base de lista (por equipo)" htmlFor="c-base" hint={c.base.detalle || undefined}>
@@ -190,8 +214,9 @@ export function EditorCotizacion({
               </button>
             )}
           </div>
+          )}
 
-          <div className="mt-5 overflow-x-auto">
+          <div className={cn('overflow-x-auto', c.tipo !== 'adicional' && 'mt-5')}>
             <table className="w-full min-w-[620px] text-[13.5px]">
               <thead>
                 <tr className="text-left text-[11.5px] font-semibold uppercase tracking-wide text-ink-3">
@@ -262,7 +287,13 @@ export function EditorCotizacion({
 
         {/* 03 · Precio */}
         <Paso n={3} titulo="Precio" descripcion="Coeficiente, redondeo y el precio final que va al cliente.">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <Field label="Moneda" htmlFor="c-mon">
+              <Select id="c-mon" value={moneda} onChange={(e) => set({ moneda: e.target.value as Moneda })}>
+                <option value="USD">Dólares</option>
+                <option value="ARS">Pesos</option>
+              </Select>
+            </Field>
             <Field label="Coeficiente" htmlFor="c-coef">
               <Numero id="c-coef" step="0.01" value={c.coeficiente} onChange={(v) => set({ coeficiente: v })} />
             </Field>
@@ -346,7 +377,7 @@ export function EditorCotizacion({
                           <div role="button" tabIndex={0} aria-expanded={abierta} onClick={() => setAbiertas({ ...abiertas, [s.id]: !abierta })} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setAbiertas({ ...abiertas, [s.id]: !abierta }))} className={cn('flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 text-left', !s.incluir && 'opacity-50')}>
                             <span className="min-w-0">
                               <span className="block truncate text-[14px] font-medium text-ink">{s.titulo}</span>
-                              <span className="block truncate text-[12.5px] text-ink-3">{actual ? (variantes.length > 1 ? `Versión ${variantes.indexOf(actual) + 1} de ${variantes.length}` : 'Texto estándar') : 'Texto editado'}</span>
+                              <span className="block truncate text-[12.5px] text-ink-3">{actual ? (variantes.length > 1 ? actual.variante : 'Texto estándar') : 'Texto editado'}</span>
                             </span>
                             <ChevronDown className={cn('size-4 shrink-0 text-ink-3 transition-transform', abierta && 'rotate-180')} />
                           </div>
@@ -354,14 +385,14 @@ export function EditorCotizacion({
                         {abierta && (
                           <div className="border-t border-line bg-subtle px-3 pb-3 pt-3">
                             {variantes.length > 1 && (
-                              <Select aria-label="Versión del texto" value={actual?.id ?? ''} onChange={(e) => {
+                              <Select aria-label="Opción del texto" value={actual?.id ?? ''} onChange={(e) => {
                                 const v = variantes.find((x) => x.id === e.target.value)
                                 if (v) set({ secciones: c.secciones.map((x) => (x.id === s.id ? { ...x, texto: x.grupo === 'tecnica' ? conParadas(v.texto, c.paradas) : v.texto } : x)) })
                               }} className="mb-2">
                                 {!actual && <option value="">Texto editado</option>}
-                                {variantes.map((v, i) => (
+                                {variantes.map((v) => (
                                   <option key={v.id} value={v.id}>
-                                    Versión {i + 1}: {v.variante}
+                                    {v.variante}
                                   </option>
                                 ))}
                               </Select>
@@ -455,6 +486,9 @@ export function EditorCotizacion({
           </Button>
         </div>
         <p className="text-center text-[12px] text-ink-3">{presupuesto.etiqueta} · el documento sale con estos datos.</p>
+        <Button variante="ghost" onClick={() => descargar('costos')} disabled={!existe && !puedeEditar} className="justify-center">
+          <Calculator className="size-4" /> Planilla de costos (uso interno)
+        </Button>
       </aside>
     </div>
   )

@@ -3,7 +3,8 @@
  *   npm run usuario -- <usuario> "<Nombre completo>" [--direccion]
  * Con --direccion el usuario entra al tablero del negocio en lugar de «Hoy».
  * La contraseña se genera al azar y se guarda en .credenciales/<usuario>.txt
- * (ignorado por git) para no mostrarla en la terminal ni en logs.
+ * (ignorado por git) para no mostrarla en la terminal ni en logs. Es provisoria:
+ * al primer ingreso el sistema le pide elegir la suya.
  */
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -26,9 +27,9 @@ const password = Array.from(randomBytes(14), (b) => alfabeto[b % alfabeto.length
 const sql = postgres(process.env.DATABASE_URL_UNPOOLED!, { prepare: false })
 const hash = await hashPassword(password)
 await sql`
-  insert into usuarios (nombre, usuario, password_hash, rol)
-  values (${nombre}, ${usuario.toLowerCase()}, ${hash}, ${rol})
-  on conflict (usuario) do update set nombre = excluded.nombre, password_hash = excluded.password_hash, rol = excluded.rol, activo = true
+  insert into usuarios (nombre, usuario, password_hash, rol, debe_cambiar_password)
+  values (${nombre}, ${usuario.toLowerCase()}, ${hash}, ${rol}, true)
+  on conflict (usuario) do update set nombre = excluded.nombre, password_hash = excluded.password_hash, rol = excluded.rol, activo = true, debe_cambiar_password = true
 `
 await sql.end()
 

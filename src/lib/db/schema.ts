@@ -9,6 +9,8 @@ export const usuarios = pgTable('usuarios', {
   // 'gestion': carga y sigue el día a día. 'direccion': ve el tablero del negocio.
   rol: text('rol').notNull().default('gestion'),
   ultimoIngreso: timestamp('ultimo_ingreso', { withTimezone: true }),
+  // Con una contraseña provisoria: al entrar tiene que elegir la suya.
+  debeCambiarPassword: boolean('debe_cambiar_password').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 

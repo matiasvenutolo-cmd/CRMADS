@@ -18,7 +18,7 @@ export async function iniciarSesion(_prev: { error?: string; usuario?: string } 
 
   await crearSesion(u.id)
   await registrarIngreso(u, true)
-  redirect('/')
+  redirect(u.debeCambiarPassword ? '/elegir-clave' : '/')
 }
 
 export async function cerrarSesion() {
@@ -30,6 +30,19 @@ export async function cambiarPassword(actual: string, nueva: string): Promise<{ 
   const u = await getUsuarioActual()
   if (!(await verifyPassword(actual, u.passwordHash))) return { ok: false, error: 'La contraseña actual no es correcta.' }
   if (nueva.length < 8) return { ok: false, error: 'La nueva contraseña tiene que tener al menos 8 caracteres.' }
-  await db.update(usuarios).set({ passwordHash: await hashPassword(nueva) }).where(eq(usuarios.id, u.id))
+  await db.update(usuarios).set({ passwordHash: await hashPassword(nueva), debeCambiarPassword: false }).where(eq(usuarios.id, u.id))
   return { ok: true }
+}
+
+/** Primer ingreso con la contraseña provisoria: elige la suya y sigue al sistema. */
+export async function elegirPassword(_prev: { error?: string } | undefined, form: FormData): Promise<{ error?: string }> {
+  const u = await getUsuarioActual()
+  const nueva = String(form.get('nueva') ?? '')
+  const repetida = String(form.get('repetida') ?? '')
+  if (!u.debeCambiarPassword) redirect('/')
+  if (nueva.length < 8) return { error: 'La contraseña tiene que tener al menos 8 caracteres.' }
+  if (nueva !== repetida) return { error: 'Las dos contraseñas no coinciden.' }
+  if (await verifyPassword(nueva, u.passwordHash)) return { error: 'Elegí una contraseña distinta de la provisoria.' }
+  await db.update(usuarios).set({ passwordHash: await hashPassword(nueva), debeCambiarPassword: false }).where(eq(usuarios.id, u.id))
+  redirect('/')
 }

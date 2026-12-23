@@ -1,4 +1,5 @@
 import { after } from 'next/server'
+import { redirect } from 'next/navigation'
 import { getUsuarioActual, registrarIngreso } from '@/lib/session'
 import { hoyISO } from '@/lib/fechas'
 import { Shell } from '@/components/shell/shell'
@@ -9,6 +10,7 @@ import { PermisosProvider } from '@/components/shell/permisos'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const usuario = await getUsuarioActual()
+  if (usuario.debeCambiarPassword) redirect('/elegir-clave')
   after(() => registrarIngreso(usuario))
   return (
     <PermisosProvider puedeEditar={usuario.rol !== 'direccion'}>

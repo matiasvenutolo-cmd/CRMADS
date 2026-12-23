@@ -1,4 +1,4 @@
-import { calcular, conParadas, referenciaSugerida, tipoDesdeTipologia, uid, type ConfigCotizador, type Cotizacion, type LineaCosto, type SeccionDoc, type TipoEquipo } from './modelo'
+import { calcular, conParadas, referenciaSugerida, SIN_CONDICIONES_GENERALES, tipoDesdeTipologia, uid, type CampoFicha, type ConfigCotizador, type Cotizacion, type LineaCosto, type SeccionDoc, type TipoEquipo } from './modelo'
 
 export type Catalogo = {
   items: { id: string; categoria: string; nombre: string; costo: number; activo: boolean }[]
@@ -21,10 +21,36 @@ export function manoDeObraSugerida(cat: Catalogo, paradas: number) {
 
 /** Secciones del documento por defecto para el tipo de equipo (variantes más usadas). */
 export function seccionesPorDefecto(cat: Catalogo, tipo: TipoEquipo, paradas: number): SeccionDoc[] {
-  const aplica = cat.textos.filter((t) => t.porDefecto && (!t.tipos || t.tipos.includes(tipo)))
+  const delTipo = cat.textos.filter((t) => (t.tipos ? t.tipos.includes(tipo) : !SIN_CONDICIONES_GENERALES.includes(tipo)))
+  // Una sección sin versión por defecto (p. ej. la nota de relación 1:1 del hidráulico) aparece
+  // destildada, para sumarla cuando corresponda.
+  const conDefecto = new Set(delTipo.filter((t) => t.porDefecto).map((t) => `${t.grupo}|${t.seccion}`))
+  const opcionales = delTipo.filter((t) => !t.porDefecto && !conDefecto.has(`${t.grupo}|${t.seccion}`))
+  const aplica = [...delTipo.filter((t) => t.porDefecto), ...opcionales.filter((t, i) => opcionales.findIndex((o) => o.seccion === t.seccion && o.grupo === t.grupo) === i)]
   return aplica
     .sort((a, b) => (a.grupo === b.grupo ? a.orden - b.orden : a.grupo === 'tecnica' ? -1 : 1))
-    .map((t) => ({ id: uid(), grupo: t.grupo as SeccionDoc['grupo'], titulo: t.seccion, texto: t.grupo === 'tecnica' ? conParadas(t.texto, paradas) : t.texto, incluir: true }))
+    .map((t) => ({ id: uid(), grupo: t.grupo as SeccionDoc['grupo'], titulo: t.seccion, texto: t.grupo === 'tecnica' ? conParadas(t.texto, paradas) : t.texto, incluir: t.porDefecto }))
+}
+
+/** Ficha técnica del formato, con los valores típicos y lo que ya se sabe del equipo. */
+export function fichaPorDefecto(
+  cat: Catalogo,
+  tipo: TipoEquipo,
+  p: { paradas: number; cantidad: number; tipologia?: string; cargaKg?: number | null; velocidad?: string | null }
+): CampoFicha[] {
+  return (cat.config.ficha[tipo] ?? []).map((f) => {
+    const campo = f.campo.toLowerCase()
+    let valor = f.valor
+    if (campo === 'cantidad') valor = String(p.cantidad)
+    if (campo === 'tipo de ascensor' && p.tipologia && /sin sala/i.test(p.tipologia)) valor = 'Electromecánico. Sin sala de máquinas.'
+    if (campo.includes('parada')) valor = tipo === 'electromecanico' ? `${String(p.paradas).padStart(2, '0')} Paradas.` : String(p.paradas)
+    if ((campo.includes('carga') || campo.includes('capacidad')) && p.cargaKg) valor = tipo === 'electromecanico' ? `${p.cargaKg} Kgs.` : `${p.cargaKg} Kg`
+    if (campo === 'velocidad' && p.velocidad && /^\d+([.,]\d+)?$/.test(p.velocidad.trim())) {
+      const mpm = Math.round(Number(p.velocidad.replace(',', '.')) * 60)
+      valor = tipo === 'electromecanico' ? `${mpm} m.p.m. – Frecuencia Variable.` : `${mpm} m.p.m.`
+    }
+    return { id: uid(), campo: f.campo, valor }
+  })
 }
 
 export function nuevaCotizacion(
@@ -35,41 +61,32 @@ export function nuevaCotizacion(
 ): Cotizacion {
   const tipo = tipoDesdeTipologia(p.tipologia)
   const paradas = p.paradas ?? 5
-  const base = baseSugerida(cat, tipo, paradas)
+  const cantidad = tipo === 'adicional' ? 1 : Math.max(1, p.cantidadEquipos)
+  const base = tipo === 'adicional' ? null : baseSugerida(cat, tipo, paradas)
   const item = (cat_: string, incluye: string) => cat.items.find((i) => i.activo && i.categoria === cat_ && i.nombre.toLowerCase().includes(incluye.toLowerCase()))
   const linea = (it: Catalogo['items'][number] | undefined, cantidad: number, extra?: Partial<LineaCosto>): LineaCosto[] =>
     it ? [{ id: uid(), categoria: it.categoria as LineaCosto['categoria'], nombre: it.nombre, cantidad, costo: it.costo, sinMargen: it.categoria === 'maquina', ...extra }] : []
 
   // Las puertas casi siempre vienen en el precio de lista de Wittur (sólo 15 de 104 planillas
   // las cargan aparte): quedan en el catálogo para agregarlas cuando haga falta.
-  const lineas: LineaCosto[] = [
-    ...linea(item('adicional', 'IEP'), 1),
-    ...linea(item('flete', 'Wittur'), 1),
-    ...linea(item('flete', 'obra'), 1),
-    ...linea(item('mano_obra', 'montaje'), 1, { costo: manoDeObraSugerida(cat, paradas) }),
-  ]
-
-  // Ficha técnica: valores típicos, completados con lo que ya tiene el presupuesto.
-  const ficha = (cat.config.ficha[tipo] ?? []).map((f) => {
-    const campo = f.campo.toLowerCase()
-    let valor = f.valor
-    if (campo === 'tipo de ascensor' && /sin sala/i.test(p.tipologia)) valor = 'Electromecánico. Sin sala de máquinas.'
-    if (campo.includes('parada')) valor = `${String(paradas).padStart(2, '0')} Paradas.`
-    if ((campo.includes('carga') || campo.includes('capacidad')) && p.cargaKg) valor = `${p.cargaKg} Kgs.`
-    if (campo === 'velocidad' && p.velocidad && /^\d+([.,]\d+)?$/.test(p.velocidad.trim())) {
-      const mpm = Math.round(Number(p.velocidad.replace(',', '.')) * 60)
-      valor = tipo === 'electromecanico' ? `${mpm} m.p.m. – Frecuencia Variable.` : `${mpm} m.p.m.`
-    }
-    return { id: uid(), campo: f.campo, valor }
-  })
+  // El adicional arranca vacío: se cargan los ítems que lleve.
+  const lineas: LineaCosto[] =
+    tipo === 'adicional'
+      ? []
+      : [
+          ...linea(item('adicional', 'IEP'), 1),
+          ...linea(item('flete', 'Wittur'), 1),
+          ...linea(item('flete', 'obra'), 1),
+          ...linea(item('mano_obra', 'montaje'), 1, { costo: manoDeObraSugerida(cat, paradas) }),
+        ]
 
   const c: Cotizacion = {
     v: 1,
     tipo,
-    cantidad: Math.max(1, p.cantidadEquipos),
+    cantidad,
     paradas,
-    ficha,
-    base: { precio: base?.precio ?? 0, descuento: cat.config.descuento_proveedor[tipo] ?? 1, detalle: base ? `Lista ${base.paradas} paradas${base.detalle ? ` · ${base.detalle}` : ''}${base.fuente ? ` (ref. ${base.fuente})` : ''}` : 'Cargá el precio de lista' },
+    ficha: fichaPorDefecto(cat, tipo, { paradas, cantidad, tipologia: p.tipologia, cargaKg: p.cargaKg, velocidad: p.velocidad }),
+    base: { precio: base?.precio ?? 0, descuento: cat.config.descuento_proveedor[tipo] ?? 1, detalle: base ? `Lista ${base.paradas} paradas${base.detalle ? ` · ${base.detalle}` : ''}${base.fuente ? ` (ref. ${base.fuente})` : ''}` : tipo === 'adicional' ? '' : 'Cargá el precio de lista' },
     lineas,
     coeficiente: cat.config.coeficiente,
     actualizacion: cat.config.actualizacion,
@@ -77,7 +94,8 @@ export function nuevaCotizacion(
     redondeo: cat.config.redondeo,
     precioManual: null,
     alternativas: [],
-    encabezado: { lugar: cat.config.lugar, fecha: hoy, atencion: cliente.contacto ?? '', referencia: referenciaSugerida({ cantidad: Math.max(1, p.cantidadEquipos), tipo, direccion: p.direccion, localidad: p.localidad }) },
+    moneda: tipo === 'adicional' ? 'ARS' : 'USD',
+    encabezado: { lugar: cat.config.lugar, fecha: hoy, atencion: cliente.contacto ?? '', referencia: referenciaSugerida({ cantidad, tipo, direccion: p.direccion, localidad: p.localidad }) },
     condiciones: { pago: cat.config.pago, plazo: cat.config.plazo, validez: cat.config.validez },
     secciones: seccionesPorDefecto(cat, tipo, paradas),
   }
